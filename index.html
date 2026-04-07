@@ -1,0 +1,2943 @@
+<!DOCTYPE html>
+<html lang="ku" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>سسەید ایوب بازار— POS</title>
+<link rel="manifest" href="manifest.json"> 
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet">
+<style>
+/* ل ڤێرە ستایل دەست پێ دکەت */
+*{box-sizing:border-box;margin:0;padding:0;}
+:root{
+  --blue:#0f2d5e;--blue2:#1a4a8a;--blue3:#2260c4;--lblue:#3a7bd5;
+  --green:#16a34a;--green2:#15803d;--red:#dc2626;--orange:#ea580c;
+  --amber:#d97706;--yellow:#fbbf24;--bg:#1e293b;--white:#fff;
+  --text:#0f172a;--muted:#64748b;--border:#e2e8f0;
+  font-family:'Tajawal',sans-serif;
+}
+body{background:var(--bg);direction:rtl;height:100vh;overflow:hidden;display:flex;flex-direction:column;}
+
+/* ── LOADING ── */
+.db-loading{position:fixed;inset:0;background:var(--bg);z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;transition:opacity 0.5s;}
+.db-loading.hidden{opacity:0;pointer-events:none;}
+.db-spinner{width:48px;height:48px;border:4px solid rgba(255,255,255,0.1);border-top-color:#3a7bd5;border-radius:50%;animation:spin 0.8s linear infinite;}
+@keyframes spin{to{transform:rotate(360deg);}}
+.db-loading-text{color:#93c5fd;font-size:14px;font-weight:700;}
+.db-loading-sub{color:#475569;font-size:11px;}
+
+/* ── TOPBAR ── */
+.topbar{background:linear-gradient(135deg,#0f2d5e,#1a4a8a);display:flex;align-items:center;justify-content:space-between;padding:0 10px;height:44px;border-bottom:2px solid #2260c4;flex-shrink:0;gap:6px;}
+.logo{font-size:16px;font-weight:900;color:#fff;white-space:nowrap;}
+.logo span{color:#fbbf24;}
+.chip{background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.15);border-radius:6px;padding:3px 9px;font-size:11px;color:#93c5fd;white-space:nowrap;}
+.chip strong{color:#fff;}
+.tb-actions{display:flex;gap:5px;align-items:center;}
+.tb-select{background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.2);color:#fff;padding:3px 7px;border-radius:6px;font-size:11px;cursor:pointer;font-family:inherit;}
+.tb-btn{padding:4px 12px;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;border:none;font-family:inherit;transition:all 0.15s;white-space:nowrap;}
+.tb-btn.gray{background:rgba(255,255,255,0.12);color:#fff;border:1px solid rgba(255,255,255,0.2);}
+.tb-btn.sell{background:linear-gradient(135deg,#16a34a,#15803d);color:#fff;box-shadow:0 2px 8px rgba(22,163,74,0.35);}
+.tb-btn.sell:hover{transform:translateY(-1px);}
+.tb-btn.buy-mode{background:linear-gradient(135deg,#ea580c,#c2410c);color:#fff;}
+.tb-btn.exp-btn{background:rgba(239,68,68,0.15);color:#fca5a5;border:1px solid rgba(239,68,68,0.3);position:relative;}
+.expiry-badge{position:absolute;top:-5px;left:-5px;background:#dc2626;color:#fff;border-radius:50%;width:16px;height:16px;font-size:9px;font-weight:900;display:flex;align-items:center;justify-content:center;animation:bp 2s infinite;}
+@keyframes bp{0%,100%{transform:scale(1);}50%{transform:scale(1.2);}}
+.db-status{display:flex;align-items:center;gap:5px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.1);border-radius:6px;padding:3px 9px;}
+.db-dot{width:7px;height:7px;border-radius:50%;background:#22c55e;animation:db-blink 3s infinite;}
+.db-dot.offline{background:#dc2626;animation:none;}
+.db-dot.syncing{background:#f59e0b;animation:db-blink 0.5s infinite;}
+@keyframes db-blink{0%,100%{opacity:1;}50%{opacity:0.3;}}
+.db-lbl{color:#93c5fd;font-size:10px;font-weight:700;}
+
+/* ── TABS ── */
+.tabs{display:flex;gap:2px;padding:0 10px;background:#0a1f40;border-bottom:2px solid #1e3a5f;flex-shrink:0;}
+.tab{padding:6px 16px;font-size:12px;font-weight:700;cursor:pointer;color:#64748b;border:none;background:transparent;font-family:inherit;border-bottom:3px solid transparent;transition:all 0.15s;}
+.tab.active{color:#fff;border-bottom-color:#fbbf24;}
+.tab:hover{color:#93c5fd;}
+
+/* ── MAIN GRID ── */
+/* RTL: Manager(راست) | کاتیگۆری(ناوەڕاست) | فاتورا(چەپ=گەورەترین) */
+.main{display:grid;grid-template-columns:170px 210px 1fr;flex:1;min-height:0;overflow:hidden;}
+/* CSS order: side-panel=1(راست), cat-panel=2(ناوەڕاست), panels=3(چەپ) */
+.side-panel{order:1;}
+.cat-panel{order:2;}
+.panel{order:3;}
+
+/* ── PANEL ── */
+.panel{display:none;flex:1;min-height:0;overflow:hidden;}
+.panel.active{display:flex;flex-direction:column;}
+
+/* ── INVOICE PANEL ── */
+.inv-panel{background:#fff;display:flex;flex-direction:column;border-left:1px solid var(--border);}
+.inv-top{background:#f8fafc;border-bottom:1px solid var(--border);padding:5px 8px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;}
+.inv-type label{display:flex;align-items:center;gap:3px;font-size:11px;color:var(--muted);cursor:pointer;}
+.inv-type input{accent-color:var(--blue2);}
+.ex-rate-box{background:#1e293b;color:#fbbf24;border-radius:6px;padding:3px 10px;font-size:11px;font-weight:800;display:flex;align-items:center;gap:4px;cursor:pointer;}
+.ex-rate-input{background:transparent;border:none;color:#fbbf24;width:45px;font-size:11px;font-weight:800;font-family:inherit;outline:none;}
+.search-bar{display:flex;gap:5px;padding:5px 7px;background:#fff;border-bottom:1px solid var(--border);}
+.sb-wrap{display:flex;align-items:center;gap:4px;background:#f1f5f9;border:1px solid #e2e8f0;border-radius:8px;padding:3px 9px;flex:1;}
+.sb-wrap:focus-within{border-color:var(--blue2);background:#fff;}
+.sb-wrap .icon{font-size:13px;color:var(--muted);}
+.sb-wrap input{border:none;background:transparent;outline:none;font-size:12px;font-family:inherit;color:var(--text);flex:1;}
+.sb-wrap input::placeholder{color:#94a3b8;}
+.quick-chips{display:flex;gap:4px;padding:3px 7px;background:#f8fafc;border-bottom:1px solid var(--border);overflow-x:auto;}
+.qchip{background:var(--blue2);color:#fff;padding:2px 9px;border-radius:20px;font-size:10px;cursor:pointer;white-space:nowrap;border:none;font-family:inherit;font-weight:600;}
+.qchip.green{background:#16a34a;}
+.qchip.orange{background:#ea580c;}
+
+/* ── TABLE ── */
+.inv-thead{display:grid;grid-template-columns:80px 1fr 62px 52px 78px 78px 68px;background:var(--blue);color:#fff;font-size:10px;font-weight:700;padding:4px 7px;gap:3px;text-align:center;}
+.inv-body{flex:1;overflow-y:auto;}
+.inv-body::-webkit-scrollbar{width:4px;}
+.inv-body::-webkit-scrollbar-thumb{background:#c5d5ea;border-radius:4px;}
+.inv-row{display:grid;grid-template-columns:80px 1fr 62px 52px 78px 78px 68px;font-size:11px;padding:4px 7px;gap:3px;border-bottom:1px solid #f0f4f8;align-items:center;text-align:center;transition:background 0.1s;}
+.inv-row:nth-child(even){background:#f8fafc;}
+.inv-row:hover{background:#e8f4fd;}
+.inv-row .bc{font-size:9px;color:var(--muted);direction:ltr;}
+.inv-row .iname{text-align:right;font-weight:700;font-size:11px;color:var(--text);}
+.qty-ctrl{display:flex;align-items:center;justify-content:center;gap:2px;}
+.qty-btn{width:17px;height:17px;border:1px solid var(--border);border-radius:4px;background:#f1f5f9;cursor:pointer;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;}
+.qty-btn:hover{background:var(--blue2);color:#fff;}
+.qty-in{width:26px;border:1px solid var(--border);border-radius:4px;text-align:center;font-size:11px;padding:1px;}
+.inv-row .price{color:var(--blue2);font-weight:700;}
+.inv-row .total-cell{color:#16a34a;font-weight:800;}
+.del-btn{background:#fef2f2;color:#dc2626;border:1px solid #fecaca;border-radius:5px;padding:2px 6px;font-size:11px;cursor:pointer;font-weight:700;}
+.del-btn:hover{background:#dc2626;color:#fff;}
+.empty-inv{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;color:#cbd5e1;font-size:13px;gap:8px;padding:30px;}
+.empty-inv .icon{font-size:40px;opacity:0.3;}
+
+/* ── ACTION BAR ── */
+.inv-actions{display:flex;gap:3px;padding:5px 7px;background:#f8fafc;border-top:1px solid var(--border);flex-wrap:wrap;}
+.act-btn{padding:5px 11px;border-radius:7px;font-size:11px;font-weight:700;cursor:pointer;border:none;font-family:inherit;transition:all 0.15s;}
+.act-btn.blue{background:var(--blue2);color:#fff;}
+.act-btn.green{background:#16a34a;color:#fff;}
+.act-btn.red{background:#dc2626;color:#fff;}
+.act-btn.gray{background:#64748b;color:#fff;}
+.act-btn.orange{background:#ea580c;color:#fff;}
+.act-btn.teal{background:#0d9488;color:#fff;}
+.act-btn.purple{background:#7c3aed;color:#fff;}
+.act-btn:hover{opacity:0.85;transform:translateY(-1px);}
+
+/* ── STATUS BAR ── */
+.statusbar{background:#0f172a;padding:5px 9px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;border-top:2px solid #1e293b;}
+.stat-item{display:flex;flex-direction:column;align-items:center;gap:1px;}
+.stat-label{font-size:9px;color:#64748b;text-transform:uppercase;letter-spacing:0.5px;}
+.stat-val{font-size:13px;font-weight:800;color:#fff;}
+.stat-val.green{color:#4ade80;}
+.stat-val.amber{color:#fbbf24;}
+.stat-val.red{color:#f87171;}
+.stat-val.blue{color:#60a5fa;}
+.stat-val.orange{color:#fb923c;}
+.stat-sep{width:1px;height:30px;background:#334155;margin:0 1px;}
+.disc-wrap{display:flex;align-items:center;gap:3px;}
+.disc-in{width:65px;background:#1e293b;border:1px solid #334155;color:#fbbf24;border-radius:6px;padding:3px 7px;font-size:12px;font-weight:800;text-align:center;font-family:inherit;}
+.big-total-box{background:#16a34a;color:#fff;border-radius:8px;padding:4px 16px;font-size:18px;font-weight:900;min-width:100px;text-align:center;}
+.qty-box{background:#d97706;color:#fff;border-radius:8px;padding:4px 12px;font-size:18px;font-weight:900;min-width:40px;text-align:center;}
+
+/* ── CATEGORIES ── */
+.cat-panel{background:#f1f5f9;border-left:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden;}
+.panel-head{background:var(--blue);color:#fff;font-size:11px;font-weight:700;padding:7px 10px;text-align:center;text-transform:uppercase;letter-spacing:0.5px;}
+.cat-list{padding:5px;overflow-y:auto;max-height:230px;}
+.cat-btn{display:flex;align-items:center;gap:5px;width:100%;text-align:right;padding:6px 9px;margin-bottom:3px;background:#fff;color:var(--text);border:1px solid var(--border);border-radius:8px;font-size:12px;cursor:pointer;font-family:inherit;transition:all 0.15s;font-weight:600;}
+.cat-btn:hover,.cat-btn.active{background:var(--blue2);color:#fff;border-color:var(--blue2);}
+.quick-panel{flex:1;overflow-y:auto;padding:4px;}
+.qgrid{display:grid;grid-template-columns:1fr 1fr;gap:4px;}
+.q-btn{background:#fff;color:var(--text);border:1px solid var(--border);border-radius:8px;padding:7px 5px;font-size:10px;cursor:pointer;text-align:center;font-family:inherit;transition:all 0.15s;line-height:1.4;}
+.q-btn:hover{background:var(--blue2);color:#fff;transform:translateY(-1px);}
+.q-btn .qname{font-weight:700;font-size:11px;margin-bottom:2px;}
+.q-btn .qprice{color:#16a34a;font-weight:800;font-size:11px;}
+.q-btn:hover .qprice{color:#86efac;}
+
+/* ── SIDE PANEL ── */
+.side-panel{background:var(--blue);display:flex;flex-direction:column;overflow-y:auto;}
+.side-head{background:#0a1f40;color:#fbbf24;text-align:center;padding:7px;font-size:12px;font-weight:800;letter-spacing:1px;}
+.smenu-btn{display:flex;align-items:center;gap:6px;width:100%;text-align:right;padding:8px 11px;background:transparent;color:#93c5fd;border:none;border-bottom:1px solid rgba(255,255,255,0.05);font-size:11px;cursor:pointer;font-family:inherit;transition:all 0.15s;}
+.smenu-btn:hover{background:rgba(255,255,255,0.08);color:#fff;padding-right:15px;}
+.smenu-btn .sm-icon{font-size:13px;opacity:0.7;}
+.smenu-btn.exp-menu{color:#fca5a5;background:rgba(239,68,68,0.06);}
+.smenu-btn.exp-menu:hover{background:rgba(239,68,68,0.15);color:#fff;}
+.side-section{padding:5px 10px;font-size:10px;color:#475569;font-weight:700;letter-spacing:1px;text-transform:uppercase;margin-top:4px;}
+.mode-group{padding:5px 11px;}
+.mode-label{display:flex;align-items:center;gap:5px;font-size:11px;color:#93c5fd;cursor:pointer;margin-bottom:4px;}
+.mode-label input{accent-color:#fbbf24;}
+
+/* ── MODAL ── */
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,0.65);z-index:9000;display:none;align-items:center;justify-content:center;backdrop-filter:blur(3px);}
+.overlay.open{display:flex;}
+.modal{background:#fff;border-radius:14px;min-width:380px;max-width:820px;width:96%;max-height:92vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,0.4);}
+.modal-head{background:linear-gradient(135deg,#0f2d5e,#1a4a8a);color:#fff;padding:13px 16px;display:flex;justify-content:space-between;align-items:center;}
+.modal-head h3{font-size:15px;font-weight:700;}
+.modal-close{background:rgba(255,255,255,0.15);border:none;color:#fff;width:27px;height:27px;border-radius:7px;cursor:pointer;font-size:15px;display:flex;align-items:center;justify-content:center;}
+.modal-body{padding:14px;overflow-y:auto;flex:1;}
+.modal-body::-webkit-scrollbar{width:4px;}
+.modal-foot{padding:11px 14px;background:#f8fafc;border-top:1px solid var(--border);display:flex;gap:7px;}
+.m-btn{padding:7px 18px;border:none;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;transition:all 0.15s;}
+.m-btn.save{background:#16a34a;color:#fff;}
+.m-btn.danger{background:#dc2626;color:#fff;}
+.m-btn.cancel{background:#e2e8f0;color:var(--text);}
+.m-btn.blue{background:var(--blue2);color:#fff;}
+.m-btn.purple{background:#7c3aed;color:#fff;}
+.m-btn:hover{opacity:0.85;}
+.form-group{margin-bottom:11px;}
+.form-group label{display:block;font-size:10px;font-weight:700;color:var(--muted);margin-bottom:4px;text-transform:uppercase;letter-spacing:0.5px;}
+.form-group input,.form-group select,.form-group textarea{width:100%;border:1px solid var(--border);border-radius:8px;padding:7px 11px;font-size:13px;font-family:inherit;outline:none;color:var(--text);background:#fff;}
+.form-group input:focus,.form-group select:focus{border-color:var(--blue2);box-shadow:0 0 0 3px rgba(26,74,138,0.1);}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;}
+.form-grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:9px;}
+.rcard-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px;}
+.rcard{background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:12px;}
+.rcard .rc-label{font-size:10px;color:var(--muted);margin-bottom:3px;}
+.rcard .rc-val{font-size:20px;font-weight:800;}
+.rcard .rc-val.green{color:#16a34a;}
+.rcard .rc-val.red{color:#dc2626;}
+.rcard .rc-val.blue{color:var(--blue2);}
+.rcard .rc-val.orange{color:#ea580c;}
+.mtable{width:100%;border-collapse:collapse;font-size:12px;}
+.mtable th{background:var(--blue);color:#fff;padding:7px 9px;text-align:right;font-weight:700;font-size:11px;}
+.mtable td{padding:6px 9px;border-bottom:1px solid #f0f4f8;color:var(--text);}
+.mtable tr:hover td{background:#f8fafc;}
+.badge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:20px;font-size:10px;font-weight:700;}
+.badge.green{background:#dcfce7;color:#15803d;}
+.badge.red{background:#fee2e2;color:#dc2626;}
+.badge.blue{background:#dbeafe;color:#1d4ed8;}
+.badge.orange{background:#ffedd5;color:#c2410c;}
+
+/* ── HISTORY ── */
+.hist-toolbar{display:flex;gap:8px;align-items:center;padding:10px;background:#f8fafc;border-bottom:1px solid var(--border);flex-wrap:wrap;}
+.hist-toolbar input[type=date]{border:1px solid var(--border);border-radius:7px;padding:5px 9px;font-size:12px;font-family:inherit;outline:none;}
+.hist-table-wrap{flex:1;overflow-y:auto;}
+.hist-row{display:grid;grid-template-columns:90px 90px 100px 1fr 100px 90px 80px;font-size:11px;padding:6px 10px;border-bottom:1px solid #f0f4f8;align-items:center;text-align:center;cursor:pointer;transition:background 0.1s;}
+.hist-row:hover{background:#e8f4fd;}
+.hist-row.selected{background:#dbeafe;}
+.hist-head{display:grid;grid-template-columns:90px 90px 100px 1fr 100px 90px 80px;font-size:10px;padding:6px 10px;background:var(--blue);color:#fff;font-weight:700;text-align:center;}
+
+/* ── BUY TAB — پڕۆفیشناڵ ── */
+.buy-topbar{
+  display:flex;align-items:center;gap:6px;padding:6px 8px;
+  background:linear-gradient(135deg,#1e293b,#0f2d5e);
+  border-bottom:2px solid #2260c4;flex-wrap:wrap;flex-shrink:0;
+}
+.buy-topbar .btb-label{color:#fbbf24;font-size:11px;font-weight:800;white-space:nowrap;}
+.buy-topbar input[type=date],
+.buy-topbar input[type=text],
+.buy-topbar select{
+  background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.2);
+  color:#fff;padding:3px 8px;border-radius:6px;font-size:11px;
+  font-family:inherit;outline:none;
+}
+.buy-topbar input[type=date]:focus,
+.buy-topbar input[type=text]:focus,
+.buy-topbar select:focus{border-color:#fbbf24;}
+.buy-topbar select option{background:#1e293b;color:#fff;}
+.btb-btn{
+  padding:4px 12px;border:none;border-radius:6px;
+  font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;
+  transition:all 0.15s;white-space:nowrap;
+}
+.btb-btn.green{background:#16a34a;color:#fff;}
+.btb-btn.blue{background:var(--blue2);color:#fff;}
+.btb-btn.orange{background:#ea580c;color:#fff;}
+.btb-btn.red{background:#dc2626;color:#fff;}
+.btb-btn.gray{background:rgba(255,255,255,0.12);color:#fff;border:1px solid rgba(255,255,255,0.2);}
+.btb-btn:hover{opacity:0.85;transform:translateY(-1px);}
+.btb-sep{width:1px;height:22px;background:rgba(255,255,255,0.15);}
+/* Inline add row */
+.buy-add-row{
+  display:grid;
+  grid-template-columns:110px 1fr 70px 55px 80px 80px 80px 80px 72px 60px 58px 40px;
+  gap:3px;padding:5px 6px;
+  background:#f0f9ff;border-bottom:2px solid #bfdbfe;
+  align-items:center;flex-shrink:0;
+}
+.buy-add-row input,.buy-add-row select{
+  width:100%;border:1px solid #bfdbfe;border-radius:5px;
+  padding:4px 5px;font-size:11px;font-family:inherit;
+  outline:none;background:#fff;color:var(--text);
+  text-align:center;
+}
+.buy-add-row input:focus,.buy-add-row select:focus{border-color:var(--blue2);background:#eff6ff;}
+.buy-add-row .add-save-btn{
+  background:var(--blue2);color:#fff;border:none;
+  border-radius:5px;padding:5px 0;width:100%;
+  font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;
+}
+/* Table */
+.buy-thead2{
+  display:grid;
+  grid-template-columns:110px 1fr 70px 55px 80px 80px 80px 80px 72px 60px 58px 40px;
+  background:var(--blue);color:#fff;
+  font-size:9px;font-weight:700;
+  padding:5px 6px;gap:3px;text-align:center;
+  flex-shrink:0;
+}
+.buy-row2{
+  display:grid;
+  grid-template-columns:110px 1fr 70px 55px 80px 80px 80px 80px 72px 60px 58px 40px;
+  font-size:10px;padding:4px 6px;gap:3px;
+  border-bottom:1px solid #f0f4f8;align-items:center;text-align:center;
+  transition:background 0.1s;
+}
+.buy-row2:nth-child(even){background:#f8fafc;}
+.buy-row2:hover{background:#dbeafe;}
+.buy-row2.exp-warn{background:#fffbeb;}
+.buy-row2.exp-bad{background:#fef2f2;}
+/* Price type pills */
+.price-type{
+  display:inline-flex;gap:2px;
+}
+.pt-pill{
+  padding:1px 5px;border-radius:10px;font-size:9px;font-weight:700;
+}
+.pt-pill.jum{background:#dbeafe;color:#1d4ed8;}
+.pt-pill.muf{background:#dcfce7;color:#15803d;}
+.pt-pill.qfl{background:#fef9c3;color:#92400e;}
+/* Lock icon */
+.lock-icon{font-size:12px;cursor:pointer;opacity:0.7;}
+.lock-icon:hover{opacity:1;}
+/* Footer */
+.buy-footer2{
+  background:#0f172a;padding:5px 10px;
+  display:flex;align-items:center;gap:8px;
+  border-top:2px solid #1e3a5f;flex-shrink:0;flex-wrap:wrap;
+}
+.bf-item{display:flex;flex-direction:column;align-items:center;gap:1px;}
+.bf-label{font-size:9px;color:#475569;text-transform:uppercase;letter-spacing:0.5px;}
+.bf-val{font-size:13px;font-weight:800;}
+.bf-val.green{color:#4ade80;}
+.bf-val.blue{color:#60a5fa;}
+.bf-val.amber{color:#fbbf24;}
+.bf-val.red{color:#f87171;}
+.bf-sep{width:1px;height:28px;background:#1e3a5f;}
+
+/* ── EXPIRY ── */
+.ebadge{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:20px;font-size:10px;font-weight:700;white-space:nowrap;}
+.ebadge.expired{background:#fee2e2;color:#dc2626;border:1px solid #fecaca;}
+.ebadge.soon{background:#fff7ed;color:#ea580c;border:1px solid #fed7aa;}
+.ebadge.warning{background:#fffbeb;color:#d97706;border:1px solid #fde68a;}
+.ebadge.ok{background:#f0fdf4;color:#16a34a;border:1px solid #bbf7d0;}
+.exp-mini-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px;}
+.ems-card{border-radius:10px;padding:10px;text-align:center;border:1px solid;}
+.ems-card.expired{background:#fef2f2;border-color:#fecaca;}
+.ems-card.soon{background:#fff7ed;border-color:#fed7aa;}
+.ems-card.warning{background:#fffbeb;border-color:#fde68a;}
+.ems-card.ok{background:#f0fdf4;border-color:#bbf7d0;}
+.ems-num{font-size:22px;font-weight:900;}
+.ems-num.red{color:#dc2626;}
+.ems-num.orange{color:#ea580c;}
+.ems-num.amber{color:#d97706;}
+.ems-num.green{color:#16a34a;}
+.ems-lbl{font-size:10px;color:var(--muted);font-weight:600;margin-top:2px;}
+.alarm-slots-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px;}
+.alarm-slot{background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:9px;text-align:center;}
+.alarm-slot.fired{background:#eff6ff;border-color:#93c5fd;}
+.alarm-slot-label{font-size:10px;color:var(--muted);font-weight:700;margin-bottom:4px;}
+.alarm-slot-time input{border:none;background:transparent;font-size:16px;font-weight:800;color:var(--blue2);font-family:inherit;text-align:center;outline:none;width:90px;cursor:pointer;}
+.alarm-slot-status{font-size:10px;margin-top:3px;font-weight:700;color:var(--muted);}
+.alarm-slot-status.done{color:#16a34a;}
+.alarm-ctrl-row{display:flex;align-items:center;justify-content:space-between;padding:7px 0;border-top:1px solid var(--border);margin-bottom:12px;}
+.toggle-sw{position:relative;width:40px;height:22px;cursor:pointer;}
+.toggle-sw input{opacity:0;width:0;height:0;}
+.toggle-track{position:absolute;inset:0;background:#cbd5e1;border-radius:22px;transition:0.3s;}
+.toggle-track::before{content:'';position:absolute;left:3px;bottom:3px;width:16px;height:16px;background:#fff;border-radius:50%;transition:0.3s;}
+.toggle-sw input:checked+.toggle-track{background:#16a34a;}
+.toggle-sw input:checked+.toggle-track::before{transform:translateX(18px);}
+.toggle-ctrl{display:flex;align-items:center;gap:7px;}
+.toggle-lbl{font-size:12px;color:var(--muted);font-weight:600;}
+.perm-btn{background:#eff6ff;color:var(--blue2);border:1px solid #bfdbfe;border-radius:7px;padding:5px 11px;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;}
+.exp-add-row{display:grid;grid-template-columns:1fr 100px 110px 80px 75px;gap:7px;align-items:end;margin-bottom:12px;}
+.exp-add-row .fg{display:flex;flex-direction:column;gap:4px;}
+.exp-add-row .fg label{font-size:10px;color:var(--muted);font-weight:700;text-transform:uppercase;}
+.exp-add-row .fg input,.exp-add-row .fg select{border:1px solid var(--border);border-radius:7px;padding:6px 9px;font-size:12px;font-family:inherit;outline:none;color:var(--text);}
+.exp-add-btn{background:var(--blue2);color:#fff;border:none;border-radius:7px;padding:7px 12px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;}
+.exp-filters{display:flex;gap:4px;margin-bottom:9px;flex-wrap:wrap;}
+.ef-tab{padding:4px 11px;border-radius:20px;font-size:11px;font-weight:700;cursor:pointer;border:1px solid var(--border);background:#f8fafc;color:var(--muted);font-family:inherit;transition:all 0.15s;}
+.ef-tab.active{background:var(--blue2);color:#fff;border-color:var(--blue2);}
+.exp-table{width:100%;border-collapse:collapse;font-size:11px;}
+.exp-table th{background:var(--blue);color:#fff;padding:6px 9px;text-align:right;font-weight:700;font-size:10px;}
+.exp-table td{padding:6px 9px;border-bottom:1px solid #f0f4f8;vertical-align:middle;}
+.exp-table tr:hover td{background:#f0f6ff;}
+.exp-del{background:#fef2f2;color:#dc2626;border:1px solid #fecaca;border-radius:5px;padding:2px 7px;font-size:10px;cursor:pointer;font-weight:700;font-family:inherit;}
+
+/* ── ALARM FIRE ── */
+.alarm-fire-overlay{position:fixed;inset:0;z-index:99999;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.75);backdrop-filter:blur(6px);}
+.alarm-fire-overlay.open{display:flex;}
+.alarm-fire-box{background:#fff;border-radius:18px;max-width:480px;width:92%;overflow:hidden;box-shadow:0 0 80px rgba(220,38,38,0.5);border:2px solid #dc2626;animation:alarm-pop 0.4s cubic-bezier(0.175,0.885,0.32,1.275);}
+@keyframes alarm-pop{from{opacity:0;transform:scale(0.7);}to{opacity:1;transform:scale(1);}}
+.alarm-fire-head{background:linear-gradient(135deg,#7f1d1d,#991b1b);padding:18px;display:flex;gap:13px;align-items:center;}
+.alarm-pulse-icon{width:50px;height:50px;background:rgba(255,255,255,0.1);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:25px;animation:ring-a 0.7s ease-in-out infinite;border:2px solid rgba(255,255,255,0.2);flex-shrink:0;}
+@keyframes ring-a{0%,100%{transform:rotate(0);}15%{transform:rotate(18deg);}30%{transform:rotate(-16deg);}45%{transform:rotate(12deg);}60%{transform:rotate(-8deg);}75%{transform:rotate(4deg);}}
+.alarm-fire-head-text h2{font-size:16px;font-weight:900;color:#fff;}
+.alarm-fire-head-text p{font-size:11px;color:#fca5a5;margin-top:2px;}
+.alarm-fire-body{padding:12px 16px;max-height:250px;overflow-y:auto;}
+.alarm-fire-row{display:flex;align-items:center;justify-content:space-between;padding:7px 11px;border-radius:8px;margin-bottom:5px;}
+.alarm-fire-row.expired{background:#fef2f2;}
+.alarm-fire-row.soon{background:#fff7ed;}
+.alarm-fire-row.warning{background:#fffbeb;}
+.alarm-fire-row-name{font-size:13px;font-weight:700;color:var(--text);}
+.alarm-fire-row-sub{font-size:10px;color:var(--muted);margin-top:1px;}
+.alarm-fire-foot{display:flex;gap:7px;padding:11px 16px;background:#f8fafc;border-top:1px solid #e2e8f0;}
+.af-close{flex:1;background:#e2e8f0;color:var(--text);border:none;border-radius:9px;padding:10px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;}
+.af-snooze{flex:1;background:linear-gradient(135deg,#dc2626,#ea580c);color:#fff;border:none;border-radius:9px;padding:10px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;}
+
+/* ── TOAST ── */
+.toast{position:fixed;top:54px;left:50%;transform:translateX(-50%) translateY(-20px);background:#0f172a;color:#fff;padding:9px 20px;border-radius:10px;font-size:13px;font-weight:700;display:none;z-index:9999;box-shadow:0 8px 24px rgba(0,0,0,0.4);border-left:4px solid #16a34a;transition:all 0.3s;}
+.toast.show{display:block;transform:translateX(-50%) translateY(0);}
+.toast.error{border-left-color:#dc2626;}
+.toast.warn{border-left-color:#d97706;}
+
+/* ═══════════════════════════════════════
+   ── NEW: عرض — LIVE RECEIPT SIDEBAR ──
+═══════════════════════════════════════ */
+.receipt-sidebar{
+  position:fixed;left:0;top:0;bottom:0;
+  width:280px;
+  background:#fff;
+  border-right:3px solid var(--blue2);
+  display:flex;flex-direction:column;
+  z-index:8000;
+  box-shadow:4px 0 20px rgba(0,0,0,0.25);
+  transform:translateX(-100%);
+  transition:transform 0.3s cubic-bezier(0.4,0,0.2,1);
+}
+.receipt-sidebar.open{transform:translateX(0);}
+.receipt-header{
+  background:linear-gradient(135deg,#0f2d5e,#1a4a8a);
+  color:#fff;padding:10px 12px;
+  display:flex;justify-content:space-between;align-items:center;
+}
+.receipt-header h4{font-size:13px;font-weight:800;}
+.receipt-close-btn{
+  background:rgba(255,255,255,0.15);border:none;color:#fff;
+  width:24px;height:24px;border-radius:6px;cursor:pointer;font-size:14px;
+  display:flex;align-items:center;justify-content:center;
+}
+.receipt-store-info{
+  text-align:center;padding:8px;
+  border-bottom:1px dashed #cbd5e1;
+  background:#f8fafc;
+}
+.receipt-store-info .store-name{font-size:15px;font-weight:900;color:var(--blue);}
+.receipt-store-info .store-sub{font-size:10px;color:var(--muted);}
+.receipt-meta{display:flex;justify-content:space-between;padding:6px 10px;font-size:10px;color:var(--muted);border-bottom:1px dashed #cbd5e1;}
+.receipt-items{flex:1;overflow-y:auto;padding:6px 10px;}
+.receipt-items::-webkit-scrollbar{width:3px;}
+.receipt-item-row{display:flex;justify-content:space-between;align-items:flex-start;padding:5px 0;border-bottom:1px dotted #f0f4f8;gap:6px;}
+.receipt-item-name{font-size:12px;font-weight:700;color:var(--text);flex:1;}
+.receipt-item-qty{font-size:11px;color:var(--muted);white-space:nowrap;}
+.receipt-item-total{font-size:12px;font-weight:800;color:var(--blue2);white-space:nowrap;}
+.receipt-divider{border:none;border-top:2px dashed #cbd5e1;margin:6px 0;}
+.receipt-totals{padding:6px 10px;}
+.receipt-total-row{display:flex;justify-content:space-between;font-size:12px;padding:3px 0;}
+.receipt-total-row.big{font-size:16px;font-weight:900;color:#16a34a;border-top:2px solid var(--border);padding-top:6px;margin-top:4px;}
+.receipt-total-row.disc{color:#dc2626;}
+.receipt-total-row span:first-child{color:var(--muted);}
+.receipt-footer-msg{text-align:center;padding:8px;font-size:10px;color:var(--muted);border-top:1px dashed #cbd5e1;}
+/* Live date + clock */
+.receipt-live-datetime{
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  margin:4px 0;
+}
+.r-live-date{
+  font-size:11px;font-weight:700;color:var(--blue2);
+  background:#eff6ff;border-radius:6px;padding:2px 8px;
+  direction:ltr;
+}
+.r-live-clock{
+  font-size:15px;font-weight:900;color:#0f172a;
+  background:#f1f5f9;border-radius:8px;padding:3px 10px;
+  direction:ltr;letter-spacing:2px;
+  font-variant-numeric:tabular-nums;
+  border:2px solid #e2e8f0;
+  animation:clock-tick 1s step-end infinite;
+}
+@keyframes clock-tick{
+  0%{border-color:#bfdbfe;}
+  50%{border-color:#e2e8f0;}
+}
+/* Thank you message */
+.receipt-thankyou{
+  text-align:center;
+  padding:10px 8px 6px;
+  border-top:2px dashed #bfdbfe;
+  margin-top:4px;
+}
+.receipt-thankyou-icon{font-size:22px;margin-bottom:4px;}
+.receipt-thankyou-text{
+  font-size:13px;font-weight:800;
+  color:var(--blue2);line-height:1.6;
+}
+.receipt-thankyou-sub{
+  font-size:10px;color:var(--muted);margin-top:3px;font-weight:600;
+}
+.receipt-print-btn{
+  margin:8px;padding:8px;
+  background:linear-gradient(135deg,#1a4a8a,#2260c4);
+  color:#fff;border:none;border-radius:8px;
+  font-size:12px;font-weight:800;cursor:pointer;font-family:inherit;
+  transition:all 0.2s;
+}
+.receipt-print-btn:hover{transform:translateY(-1px);box-shadow:0 4px 12px rgba(26,74,138,0.3);}
+.receipt-empty{text-align:center;padding:30px 10px;color:#cbd5e1;font-size:12px;}
+/* Receipt toggle button */
+.receipt-toggle-btn{
+  position:fixed;left:0;top:50%;transform:translateY(-50%);
+  background:var(--blue2);color:#fff;
+  border:none;border-radius:0 8px 8px 0;
+  padding:12px 6px;font-size:12px;font-weight:800;
+  cursor:pointer;z-index:8001;
+  writing-mode:vertical-rl;
+  font-family:inherit;
+  box-shadow:2px 0 8px rgba(0,0,0,0.3);
+  transition:all 0.2s;
+  display:flex;align-items:center;gap:4px;
+}
+.receipt-toggle-btn:hover{background:var(--blue3);}
+.receipt-toggle-btn.sidebar-open{left:280px;}
+
+/* ═══════════════════════════════════════
+   ── NEW: کریارەکی — MULTI-CUSTOMER ──
+═══════════════════════════════════════ */
+/* Customer tabs bar */
+.cust-tabs-bar{
+  display:flex;align-items:center;gap:4px;
+  padding:4px 7px;
+  background:#f0f6ff;
+  border-bottom:2px solid #bfdbfe;
+  overflow-x:auto;
+  flex-shrink:0;
+}
+.cust-tabs-bar::-webkit-scrollbar{height:3px;}
+.cust-tab{
+  display:flex;align-items:center;gap:5px;
+  padding:4px 12px;
+  border-radius:8px 8px 0 0;
+  font-size:11px;font-weight:700;
+  cursor:pointer;border:1px solid transparent;
+  background:#fff;color:var(--muted);
+  border-bottom:2px solid transparent;
+  white-space:nowrap;
+  font-family:inherit;
+  transition:all 0.15s;
+  position:relative;
+}
+.cust-tab.active{
+  background:var(--blue2);color:#fff;
+  border-color:var(--blue2);
+  border-bottom-color:var(--blue2);
+}
+.cust-tab:not(.active):hover{background:#dbeafe;color:var(--blue2);}
+.cust-tab .cust-tab-total{
+  background:rgba(255,255,255,0.2);
+  border-radius:10px;padding:1px 5px;
+  font-size:10px;
+}
+.cust-tab:not(.active) .cust-tab-total{background:#e0edff;color:var(--blue2);}
+.cust-tab .cust-close{
+  background:rgba(255,255,255,0.3);border:none;
+  color:inherit;width:14px;height:14px;border-radius:50%;
+  cursor:pointer;font-size:10px;font-weight:900;
+  display:flex;align-items:center;justify-content:center;
+  font-family:inherit;
+}
+.cust-tab .cust-close:hover{background:#dc2626;color:#fff;}
+.add-cust-btn{
+  background:#16a34a;color:#fff;
+  border:none;border-radius:6px;
+  padding:4px 10px;font-size:11px;font-weight:700;
+  cursor:pointer;font-family:inherit;
+  white-space:nowrap;flex-shrink:0;
+  transition:all 0.15s;
+}
+.add-cust-btn:hover{background:#15803d;}
+/* Customer name badge in topbar */
+.active-cust-chip{
+  background:rgba(124,58,237,0.15);
+  border:1px solid rgba(124,58,237,0.3);
+  color:#c4b5fd;
+  border-radius:6px;padding:3px 9px;font-size:11px;font-weight:700;
+}
+/* Multi summary panel */
+.multi-summary{
+  background:#1e293b;padding:6px 10px;
+  display:flex;gap:10px;align-items:center;flex-wrap:wrap;
+  border-top:2px solid #334155;
+  font-size:11px;
+}
+.ms-item{display:flex;flex-direction:column;align-items:center;}
+.ms-label{font-size:9px;color:#64748b;text-transform:uppercase;}
+.ms-val{font-size:12px;font-weight:800;color:#fff;}
+.ms-val.green{color:#4ade80;}
+.ms-val.blue{color:#60a5fa;}
+.ms-val.amber{color:#fbbf24;}
+.ms-sep{width:1px;height:28px;background:#334155;}
+/* Sell all customers button */
+.sell-all-btn{
+  margin-right:auto;
+  background:linear-gradient(135deg,#16a34a,#15803d);
+  color:#fff;border:none;border-radius:8px;
+  padding:5px 14px;font-size:11px;font-weight:800;
+  cursor:pointer;font-family:inherit;
+  box-shadow:0 2px 8px rgba(22,163,74,0.4);
+}
+/* Print all receipts box */
+.print-all-box{
+  background:#fff7ed;border:1px solid #fed7aa;
+  border-radius:10px;padding:10px;margin-top:10px;
+}
+
+/* ── RECEIPT PRINT STYLES ── */
+@media print{
+  body *{visibility:hidden!important;}
+  .receipt-print-area, .receipt-print-area *{visibility:visible!important;}
+  .receipt-print-area{
+    position:fixed!important;left:0!important;top:0!important;
+    width:80mm!important;background:#fff!important;
+    padding:4mm!important;font-family:'Tajawal',sans-serif!important;
+    direction:rtl!important;
+  }
+}
+
+/* ══════════════════════════════════════
+   ── ITEMS TAB — ماددەکان ──
+══════════════════════════════════════ */
+.items-topbar{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:6px 10px;gap:8px;flex-wrap:wrap;flex-shrink:0;
+  background:linear-gradient(135deg,#0f2d5e,#1a4a8a);
+  border-bottom:2px solid #2260c4;
+}
+.items-topbar-right{display:flex;align-items:center;gap:8px;}
+.items-topbar-left{display:flex;align-items:center;gap:5px;}
+.items-title{color:#fbbf24;font-size:12px;font-weight:800;white-space:nowrap;}
+.items-search-wrap{display:flex;align-items:center;gap:5px;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.2);border-radius:7px;padding:3px 9px;}
+.items-search-wrap input{background:transparent;border:none;outline:none;color:#fff;font-size:12px;font-family:inherit;width:200px;}
+.items-search-wrap input::placeholder{color:#93c5fd;}
+.itb-btn{padding:4px 11px;border:none;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;transition:all 0.15s;white-space:nowrap;}
+.itb-btn.blue{background:var(--blue2);color:#fff;}
+.itb-btn.green{background:#16a34a;color:#fff;}
+.itb-btn.orange{background:#ea580c;color:#fff;}
+.itb-btn.gray{background:rgba(255,255,255,0.12);color:#fff;border:1px solid rgba(255,255,255,0.2);}
+.itb-btn.purple{background:#7c3aed;color:#fff;}
+.itb-btn:hover{opacity:0.85;transform:translateY(-1px);}
+/* Stats bar */
+.items-stats-bar{
+  display:flex;align-items:center;gap:6px;flex-wrap:wrap;
+  padding:5px 10px;background:#f0f6ff;
+  border-bottom:1px solid #bfdbfe;flex-shrink:0;
+}
+.isb-item{display:flex;align-items:center;gap:4px;}
+.isb-label{font-size:10px;color:var(--muted);font-weight:600;}
+.isb-val{font-size:13px;font-weight:800;}
+.isb-val.blue{color:var(--blue2);}
+.isb-val.green{color:#16a34a;}
+.isb-val.red{color:#dc2626;}
+.isb-val.amber{color:#d97706;}
+.isb-val.purple{color:#7c3aed;}
+.isb-sep{width:1px;height:18px;background:#bfdbfe;margin:0 2px;}
+/* Inline add row */
+.items-add-row{
+  display:flex;align-items:center;gap:4px;
+  padding:5px 8px;background:#f0fdf4;
+  border-bottom:2px solid #86efac;flex-shrink:0;flex-wrap:wrap;
+}
+.items-add-row input,.items-add-row select{
+  border:1px solid #86efac;border-radius:5px;
+  padding:4px 6px;font-size:11px;font-family:inherit;
+  outline:none;background:#fff;color:var(--text);
+}
+.items-add-row input:focus,.items-add-row select:focus{border-color:#16a34a;}
+/* Column header */
+.items-thead{
+  display:grid;
+  grid-template-columns:90px 100px 1fr 80px 90px 55px 90px 90px 90px 75px 80px 70px 65px;
+  background:var(--blue);color:#fff;
+  font-size:9px;font-weight:700;
+  padding:5px 8px;gap:3px;text-align:center;
+  flex-shrink:0;
+}
+/* Body rows */
+.items-body{flex:1;overflow-y:auto;}
+.items-body::-webkit-scrollbar{width:4px;}
+.items-body::-webkit-scrollbar-thumb{background:#c5d5ea;border-radius:4px;}
+.items-row{
+  display:grid;
+  grid-template-columns:90px 100px 1fr 80px 90px 55px 90px 90px 90px 75px 80px 70px 65px;
+  font-size:11px;padding:5px 8px;gap:3px;
+  border-bottom:1px solid #f0f4f8;align-items:center;text-align:center;
+  transition:background 0.12s;
+}
+.items-row:nth-child(even){background:#f8fafc;}
+.items-row:hover{background:#eff6ff;}
+.items-row.exp-bad{background:#fef2f2;}
+.items-row.exp-warn{background:#fffbeb;}
+.items-row .ir-name{text-align:right;font-weight:700;font-size:12px;color:var(--text);}
+.items-row .ir-bc{font-size:9px;color:var(--muted);direction:ltr;}
+.items-row .ir-price-jum{color:#7c3aed;font-weight:800;}
+.items-row .ir-price-muf{color:#16a34a;font-weight:700;}
+.items-row .ir-price-qfl{color:#d97706;font-weight:700;}
+.items-row .ir-buy{color:#ea580c;font-weight:700;}
+.items-row .ir-dollar{color:#3b82f6;font-size:10px;}
+/* Action buttons inside row */
+.ir-act-btns{display:flex;gap:3px;justify-content:center;}
+.ir-btn{width:22px;height:22px;border-radius:5px;border:none;cursor:pointer;font-size:11px;display:flex;align-items:center;justify-content:center;font-weight:700;transition:all 0.12s;}
+.ir-btn.del{background:#fee2e2;color:#dc2626;border:1px solid #fecaca;}
+.ir-btn.del:hover{background:#dc2626;color:#fff;}
+.ir-btn.edit{background:#eff6ff;color:var(--blue2);border:1px solid #bfdbfe;}
+.ir-btn.edit:hover{background:var(--blue2);color:#fff;}
+.ir-btn.img{background:#f5f3ff;color:#7c3aed;border:1px solid #ddd6fe;}
+/* Inline edit cell */
+.ir-edit-input{
+  width:100%;border:1px solid var(--blue2);border-radius:4px;
+  padding:2px 4px;font-size:11px;font-family:inherit;outline:none;
+  text-align:center;background:#eff6ff;
+}
+/* Lock badge */
+.lock-badge{
+  display:inline-flex;align-items:center;gap:2px;
+  padding:1px 6px;border-radius:10px;font-size:9px;font-weight:700;
+}
+.lock-badge.locked{background:#fef9c3;color:#92400e;}
+.lock-badge.open{background:#f0fdf4;color:#15803d;}
+/* Footer */
+.items-footer{
+  background:#0f172a;padding:5px 10px;
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+  border-top:2px solid #1e3a5f;flex-shrink:0;
+}
+.if-item{display:flex;flex-direction:column;align-items:center;gap:1px;}
+.if-label{font-size:9px;color:#475569;text-transform:uppercase;letter-spacing:0.4px;}
+.if-val{font-size:12px;font-weight:800;}
+.if-val.green{color:#4ade80;}
+.if-val.blue{color:#60a5fa;}
+.if-val.amber{color:#fbbf24;}
+.if-val.purple{color:#c084fc;}
+.if-val.white{color:#fff;}
+.if-val.red{color:#f87171;}
+.if-sep{width:1px;height:28px;background:#1e3a5f;}
+.cust-name-bar{
+  display:flex;align-items:center;gap:6px;
+  padding:5px 8px;
+  background:linear-gradient(135deg,#eff6ff,#f0fdf4);
+  border-bottom:2px solid #bfdbfe;
+  flex-shrink:0;
+}
+.cust-name-icon{font-size:14px;}
+.cust-name-label{font-size:10px;font-weight:700;color:var(--blue2);white-space:nowrap;text-transform:uppercase;letter-spacing:0.5px;}
+.cust-name-input-wrap{flex:1;position:relative;}
+.cust-name-input{
+  width:100%;border:2px solid #bfdbfe;border-radius:8px;
+  padding:5px 10px;font-size:13px;font-weight:700;
+  font-family:inherit;outline:none;color:var(--blue2);
+  background:#fff;transition:border-color 0.15s;
+}
+.cust-name-input:focus{border-color:var(--blue2);box-shadow:0 0 0 3px rgba(26,74,138,0.12);}
+.cust-name-input::placeholder{color:#93c5fd;font-weight:400;}
+.cust-name-clear{
+  background:#fee2e2;color:#dc2626;border:1px solid #fecaca;
+  border-radius:6px;padding:4px 8px;font-size:11px;font-weight:700;
+  cursor:pointer;font-family:inherit;
+}
+.cust-name-save{
+  background:var(--blue2);color:#fff;border:none;
+  border-radius:6px;padding:5px 12px;font-size:11px;font-weight:700;
+  cursor:pointer;font-family:inherit;
+}
+.cust-name-shortcut{
+  background:#1e293b;color:#fbbf24;border-radius:5px;
+  padding:2px 7px;font-size:10px;font-weight:800;
+  white-space:nowrap;
+}
+/* Customer autocomplete dropdown */
+.cust-suggest-dropdown{
+  position:absolute;top:100%;right:0;left:0;
+  background:#fff;border:2px solid #bfdbfe;border-top:none;
+  border-radius:0 0 10px 10px;
+  box-shadow:0 8px 20px rgba(0,0,0,0.15);
+  z-index:5000;max-height:180px;overflow-y:auto;
+  display:none;
+}
+.cust-suggest-dropdown.open{display:block;}
+.cust-suggest-item{
+  padding:8px 12px;font-size:12px;font-weight:700;
+  cursor:pointer;border-bottom:1px solid #f0f4f8;
+  display:flex;justify-content:space-between;align-items:center;
+  color:var(--text);
+}
+.cust-suggest-item:hover,.cust-suggest-item.focused{background:#eff6ff;color:var(--blue2);}
+.cust-suggest-item .cst-debt{font-size:10px;color:#dc2626;font-weight:600;}
+.cust-suggest-item .cst-new{font-size:10px;color:#16a34a;background:#dcfce7;border-radius:10px;padding:1px 6px;}
+
+/* ══════════════════════════════════════
+   ── NEW: SEARCH DROPDOWN (وەک وێنە) ──
+══════════════════════════════════════ */
+.search-dropdown{
+  position:absolute;top:calc(100% + 4px);right:0;left:0;
+  background:#fff;border:2px solid var(--blue2);
+  border-radius:10px;
+  box-shadow:0 12px 32px rgba(15,45,94,0.2);
+  z-index:5000;
+  max-height:260px;overflow-y:auto;
+  display:none;
+}
+.search-dropdown.open{display:block;}
+.search-dropdown::-webkit-scrollbar{width:4px;}
+.search-dropdown::-webkit-scrollbar-thumb{background:#c5d5ea;border-radius:4px;}
+/* Header row */
+.sd-header{
+  display:grid;grid-template-columns:50px 1fr 70px 80px 60px;
+  background:var(--blue);color:#fff;
+  font-size:10px;font-weight:700;
+  padding:5px 10px;gap:6px;text-align:center;
+  border-radius:8px 8px 0 0;
+  position:sticky;top:0;
+}
+/* Item rows */
+.sd-row{
+  display:grid;grid-template-columns:50px 1fr 70px 80px 60px;
+  font-size:11px;padding:6px 10px;gap:6px;
+  border-bottom:1px solid #f0f4f8;
+  align-items:center;text-align:center;
+  cursor:pointer;transition:background 0.1s;
+}
+.sd-row:hover,.sd-row.focused{background:#eff6ff;}
+.sd-row:last-child{border-bottom:none;}
+.sd-row .sd-bc{font-size:9px;color:var(--muted);direction:ltr;}
+.sd-row .sd-name{text-align:right;font-weight:700;color:var(--text);}
+.sd-row .sd-price{color:var(--blue2);font-weight:800;}
+.sd-row .sd-cat{background:#e0edff;color:var(--blue2);border-radius:10px;padding:1px 6px;font-size:9px;font-weight:700;}
+.sd-row .sd-add{
+  background:var(--blue2);color:#fff;border:none;
+  border-radius:5px;padding:3px 8px;font-size:10px;
+  font-weight:700;cursor:pointer;font-family:inherit;
+}
+.sd-row .sd-add:hover{background:var(--blue3);}
+.sd-empty{text-align:center;padding:16px;color:var(--muted);font-size:12px;}
+</style>
+</head>
+<body>
+
+<!-- LOADING -->
+<div class="db-loading" id="db-loading">
+  <div class="db-spinner"></div>
+  <div class="db-loading-text">🔥 Firebase بارئەبێت...</div>
+  <div class="db-loading-sub">سید ئایوب بازار — POS</div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<!-- MAIN MODAL -->
+<div class="overlay" id="overlay" onclick="closeOverlay(event)">
+  <div class="modal" id="modal">
+    <div class="modal-head"><h3 id="modal-title"></h3><button class="modal-close" onclick="closeModal()">✕</button></div>
+    <div class="modal-body" id="modal-body"></div>
+    <div class="modal-foot" id="modal-foot"></div>
+  </div>
+</div>
+
+<!-- ALARM FIRE -->
+<div class="alarm-fire-overlay" id="alarm-fire-overlay">
+  <div class="alarm-fire-box">
+    <div class="alarm-fire-head">
+      <div class="alarm-pulse-icon">🔔</div>
+      <div class="alarm-fire-head-text">
+        <h2>⚠ ئاگەهداری ئیکسپایری!</h2>
+        <p id="afo-label">کاتی زەنگ</p>
+      </div>
+    </div>
+    <div class="alarm-fire-body" id="afo-body"></div>
+    <div class="alarm-fire-foot">
+      <button class="af-close" onclick="closeAlarmFire()">✕ داخستن</button>
+      <button class="af-snooze" onclick="snoozeAlarm()">⏰ ١٠ خولەک دواخستن</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ NEW: عرض — RECEIPT SIDEBAR ══ -->
+<button class="receipt-toggle-btn" id="receipt-toggle-btn" onclick="toggleReceipt()" title="عرض — پیشاندانی پسیلەکە">
+  🧾 عرض
+</button>
+
+<div class="receipt-sidebar" id="receipt-sidebar">
+  <div class="receipt-header">
+    <h4>🧾 عرض — پسیلەی ژیو</h4>
+    <button class="receipt-close-btn" onclick="toggleReceipt()">✕</button>
+  </div>
+  <div class="receipt-store-info">
+    <div class="store-name">سید ئایوب بازار</div>
+    <!-- ══ LIVE DATE + CLOCK ══ -->
+    <div class="receipt-live-datetime">
+      <span class="r-live-date" id="r-live-date">—</span>
+      <span class="r-live-clock" id="r-live-clock">00:00:00</span>
+    </div>
+    <div class="store-sub">کاشیر: sayd</div>
+  </div>
+  <div class="receipt-meta">
+    <span>فاتورە: <strong id="r-inv-num">—</strong></span>
+    <span id="r-method-chip">💵 نقد</span>
+  </div>
+  <!-- Items -->
+  <div class="receipt-items" id="receipt-items">
+    <div class="receipt-empty">🛒 کاڵایەک هەڵبژێرە...</div>
+  </div>
+  <hr class="receipt-divider">
+  <!-- Totals -->
+  <div class="receipt-totals" id="receipt-totals">
+    <div class="receipt-total-row"><span>کۆی فرۆشتن</span><span id="r-sub">0 IQD</span></div>
+    <div class="receipt-total-row disc" id="r-disc-row" style="display:none"><span>داشکاندن</span><span id="r-disc">0 IQD</span></div>
+    <div class="receipt-total-row big"><span>دەبێت بدرێت</span><span id="r-final">0 IQD</span></div>
+    <div class="receipt-total-row" style="color:#3b82f6;"><span>دۆلار</span><span id="r-dollar">$ 0</span></div>
+  </div>
+  <!-- ══ THANK YOU MESSAGE ══ -->
+  <div class="receipt-thankyou">
+    <div class="receipt-thankyou-icon">🙏</div>
+    <div class="receipt-thankyou-text">سوپاس بۆ بازارکرنا وە<br>د گەل مێ</div>
+    <div class="receipt-thankyou-sub">سید ئایوب بازار ✨</div>
+  </div>
+  <button class="receipt-print-btn" onclick="printCurrentReceipt()">🖨 چاپکردنی پسیلەکە</button>
+  <!-- Hidden print area -->
+  <div class="receipt-print-area" id="receipt-print-area" style="display:none;"></div>
+</div>
+
+<!-- TOPBAR -->
+<div class="topbar">
+  <div style="display:flex;align-items:center;gap:8px;">
+    <div class="logo">سید <span>ئایوب</span> بازار</div>
+    <div class="chip" style="background:rgba(251,191,36,0.1);border-color:rgba(251,191,36,0.2);"><strong style="color:#fbbf24;">POS</strong></div>
+  </div>
+  <div style="display:flex;gap:6px;align-items:center;flex:1;justify-content:center;">
+    <div class="chip">بەروار: <strong id="tdate"></strong></div>
+    <div class="chip">کاشیر: <strong>sayd</strong></div>
+    <!-- Active customer chip -->
+    <div class="active-cust-chip" id="active-cust-chip">👤 کریار ١</div>
+    <div class="ex-rate-box" title="نرخی دۆلار">
+      Ex: <input class="ex-rate-input" type="number" id="ex-rate" value="1560" onchange="saveExRate()"> IQD/$
+    </div>
+    <div class="db-status">
+      <div class="db-dot syncing" id="db-dot"></div>
+      <span class="db-lbl" id="db-label">...</span>
+    </div>
+    <button class="tb-btn exp-btn" onclick="openModal('ئیکسپایری')" id="exp-topbtn">
+      <span id="exp-topbtn-badge" class="expiry-badge" style="display:none;">0</span>
+      ⏳ ئیکسپایری
+    </button>
+  </div>
+  <div class="tb-actions">
+    <select class="tb-select" id="pay-method" onchange="updateReceiptMeta()">
+      <option value="cash">💵 نقد</option>
+      <option value="card">💳 کارت</option>
+      <option value="debt">📋 قەرز</option>
+    </select>
+    <button class="tb-btn gray" onclick="holdSale()">⏸ هێشتن</button>
+    <button class="tb-btn sell" onclick="doSell()">✓ فرۆشتن</button>
+  </div>
+</div>
+
+<!-- TABS -->
+<div class="tabs">
+  <button class="tab active" onclick="switchTab('pos',this)">🛒 فرۆشتن POS</button>
+  <button class="tab" onclick="switchTab('buy',this)">📦 کڕین</button>
+  <button class="tab" onclick="switchTab('items',this)">📋 ماددەکان</button>
+  <button class="tab" onclick="switchTab('hist',this)">🧾 مێژووی فاتوراکان</button>
+  <button class="tab" onclick="openModal('نیشاندانا زانیاریان')">📊 ڕاپۆرت</button>
+</div>
+
+<!-- MAIN -->
+<div class="main">
+
+  <!-- ══ POS TAB ══ -->
+  <div class="panel active" id="panel-pos" style="display:flex;flex-direction:column;">
+    <div class="inv-panel" style="flex:1;min-height:0;display:flex;flex-direction:column;">
+
+      <!-- NEW: کریارەکی — Customer tabs -->
+      <div class="cust-tabs-bar" id="cust-tabs-bar">
+        <!-- tabs rendered here -->
+        <button class="add-cust-btn" onclick="addCustomerTab()">+ کریارەکی زیاد</button>
+      </div>
+
+      <!-- ══ NEW: ناوی کریار لە سەرەوە ══ -->
+      <div class="cust-name-bar" id="cust-name-bar">
+        <span class="cust-name-icon">👤</span>
+        <span class="cust-name-label">ناوی کریار</span>
+        <div class="cust-name-input-wrap">
+          <input type="text" id="cust-name-input" class="cust-name-input"
+            placeholder="ناوی کریار بنووسە...  (F8)"
+            autocomplete="off"
+            oninput="filterCustSuggest(this.value)"
+            onkeydown="custNameKeydown(event)"
+            onfocus="filterCustSuggest(this.value)"
+            onblur="setTimeout(hideCustSuggest,200)">
+          <div class="cust-suggest-dropdown" id="cust-suggest-dropdown"></div>
+        </div>
+        <button class="cust-name-clear" onclick="clearCustName()" title="پاककردنەوە">✕</button>
+        <button class="cust-name-save" onclick="saveCustNameToTab()" title="تۆمارکردن">✓ تۆمار</button>
+        <span class="cust-name-shortcut">F8</span>
+      </div>
+
+      <div class="inv-top">
+        <div class="inv-type" style="display:flex;gap:8px;">
+          <label><input type="radio" name="itype" value="whole" checked> جملە</label>
+          <label><input type="radio" name="itype" value="retail"> مفرد</label>
+          <label><input type="radio" name="itype" value="both"> هەردووان</label>
+        </div>
+        <div style="margin-right:auto;display:flex;gap:6px;align-items:center;">
+          <span style="font-size:10px;color:var(--muted);">A4</span>
+          <select style="font-size:10px;padding:2px 5px;border:1px solid var(--border);border-radius:5px;background:#fff;cursor:pointer;">
+            <option>مارکیت</option><option>جملە</option>
+          </select>
+          <div class="chip" style="background:#f0f6ff;border-color:#bfdbfe;color:var(--blue2);">فاتورە: <strong id="inv-num">—</strong></div>
+        </div>
+      </div>
+      <div class="search-bar">
+        <div class="sb-wrap">
+          <span class="icon">📷</span>
+          <input type="text" id="bc-in" placeholder="باڕکۆد بنووسە یان بسکانکە..." autocomplete="off" onkeydown="if(event.key==='Enter')scanBC(this.value)">
+        </div>
+        <div class="sb-wrap" style="position:relative;">
+          <span class="icon">🔍</span>
+          <input type="text" id="name-in" placeholder="گەڕان بەناف..." autocomplete="off"
+            oninput="liveSearch(this.value)"
+            onkeydown="searchKeydown(event)"
+            onfocus="if(this.value)liveSearch(this.value)"
+            onblur="setTimeout(hideSearchDropdown,200)">
+          <!-- ── SEARCH DROPDOWN ── -->
+          <div class="search-dropdown" id="search-dropdown"></div>
+        </div>
+      </div>
+      <div class="quick-chips">
+        <button class="qchip green" onclick="addItemById(1)">تاف 2,000</button>
+        <button class="qchip" onclick="addItemById(17)">برنج 35,000</button>
+        <button class="qchip orange" onclick="addItemById(5)">مریشک 18,000</button>
+        <button class="qchip" onclick="addItemById(15)">دهن 18,000</button>
+        <button class="qchip" onclick="addItemById(2)">ئارێ 22,000</button>
+      </div>
+      <div class="inv-thead">
+        <div>باڕکۆد</div><div>ناوی کاڵا</div><div>ژمارە</div><div>%</div><div>نرخ IQD</div><div>کۆ IQD</div><div>کردار</div>
+      </div>
+      <div class="inv-body" id="inv-body">
+        <div class="empty-inv"><div class="icon">🛒</div><div>کاڵایەک هەڵبژێرە...</div></div>
+      </div>
+      <div class="inv-actions">
+        <button class="act-btn green" onclick="doSell()">✓ فرۆشتن</button>
+        <button class="act-btn blue" onclick="doPrint()">🖨 F6</button>
+        <button class="act-btn gray" onclick="openModal('هەژمارکردن')">📊 گشتی</button>
+        <button class="act-btn orange" onclick="holdSale()">⏸ F5</button>
+        <button class="act-btn gray" onclick="addCustomerTab()">👥 F8</button>
+        <button class="act-btn teal" onclick="openModal('گۆڕینی بۆ دۆلار')">💱 دۆلار</button>
+        <button class="act-btn purple" onclick="toggleReceipt()">🧾 F3</button>
+        <button class="act-btn red" onclick="clearAll()">✕ F10</button>
+      </div>
+      <!-- STATUS BAR -->
+      <div class="statusbar">
+        <div class="stat-item"><div class="stat-label">کڕین IQD</div><div class="stat-val red" id="s-buy">0</div></div>
+        <div class="stat-sep"></div>
+        <div class="stat-item"><div class="stat-label">فرۆشتن</div><div class="stat-val green" id="s-sell">0</div></div>
+        <div class="stat-sep"></div>
+        <div class="stat-item"><div class="stat-label">سوود</div><div class="stat-val amber" id="s-profit">0</div></div>
+        <div class="stat-sep"></div>
+        <div class="stat-item"><div class="stat-label">وزن</div><div class="stat-val" id="s-wt">0</div></div>
+        <div class="stat-sep"></div>
+        <div class="stat-item">
+          <div class="stat-label">لێخوش بوون IQD</div>
+          <div class="disc-wrap">
+            <input class="disc-in" type="number" id="disc-in" value="0" min="0" oninput="updateStatus()" placeholder="0">
+          </div>
+        </div>
+        <div class="stat-sep"></div>
+        <div class="stat-item">
+          <div class="stat-label">کۆی گشتی IQD</div>
+          <div class="big-total-box" id="s-final">0</div>
+        </div>
+        <div style="margin-right:6px;">
+          <div class="stat-label" style="font-size:9px;color:#64748b;text-align:center;">قطعە</div>
+          <div class="qty-box" id="s-qty">0</div>
+        </div>
+        <div class="stat-sep"></div>
+        <div class="stat-item">
+          <div class="stat-label">$ دۆلار</div>
+          <div class="stat-val blue" id="s-dollar">0</div>
+        </div>
+      </div>
+
+      <!-- NEW: کریارەکی — Multi-customer summary bar -->
+      <div class="multi-summary" id="multi-summary" style="display:none;">
+        <div class="ms-item"><div class="ms-label">کریارەکان</div><div class="ms-val" id="ms-count">0</div></div>
+        <div class="ms-sep"></div>
+        <div class="ms-item"><div class="ms-label">کۆی گشتی IQD</div><div class="ms-val green" id="ms-total">0</div></div>
+        <div class="ms-sep"></div>
+        <div class="ms-item"><div class="ms-label">کۆی $</div><div class="ms-val blue" id="ms-dollar">0</div></div>
+        <div class="ms-sep"></div>
+        <div class="ms-item"><div class="ms-label">کۆی سوود</div><div class="ms-val amber" id="ms-profit">0</div></div>
+        <div class="ms-sep"></div>
+        <button class="sell-all-btn" onclick="sellAllCustomers()">✓ فرۆشتنی هەمووی</button>
+        <button class="act-btn blue" style="font-size:10px;padding:4px 10px;" onclick="openModal('پرینتی هەمووی')">🖨 چاپ هەمووی</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ BUY TAB ══ -->
+  <div class="panel" id="panel-buy" style="display:none;flex-direction:column;background:#fff;">
+
+    <!-- TOP BAR -->
+    <div class="buy-topbar">
+      <span class="btb-label">📦 تافی ماددە</span>
+      <div class="btb-sep"></div>
+      <span style="color:#93c5fd;font-size:10px;">بەروار:</span>
+      <input type="date" id="buy-date" value="" onchange="renderBuyTab()">
+      <span style="color:#93c5fd;font-size:10px;">کومپانیا:</span>
+      <select id="buy-filter-company" onchange="renderBuyTab()" style="min-width:100px;">
+        <option value="">هەمووی</option>
+      </select>
+      <input type="text" id="buy-search" placeholder="گەڕان بە ناو / باڕکۆد..." style="width:160px;" oninput="renderBuyTab()">
+      <div class="btb-sep"></div>
+      <button class="btb-btn green" onclick="saveBuyRow()">✓ تۆمارکردن</button>
+      <button class="btb-btn blue" onclick="openModal('ژێرنا قائیمی')">📄 قایمە</button>
+      <button class="btb-btn orange" onclick="exportBuyCSV()">⬇ Export</button>
+      <button class="btb-btn gray" onclick="clearBuyForm()">✕ پاک</button>
+    </div>
+
+    <!-- INLINE ADD ROW -->
+    <div class="buy-add-row">
+      <input id="br-bc"   placeholder="باڕکۆد..." onkeydown="if(event.key==='Enter')fillBuyFromBC(this.value)">
+      <input id="br-name" placeholder="ناوی کاڵا...">
+      <input id="br-cartons" type="number" placeholder="کارتون" value="1" min="0">
+      <input id="br-pcs"     type="number" placeholder="دانە"   value="0" min="0">
+      <input id="br-sell-jum"  type="number" placeholder="فرۆش جملە">
+      <input id="br-sell-muf"  type="number" placeholder="فرۆش مفرد">
+      <input id="br-sell-qfl"  type="number" placeholder="قفل">
+      <input id="br-buy-dinar" type="number" placeholder="کڕین IQD">
+      <input id="br-exp"       type="date"   title="ئیکسپایر">
+      <select id="br-company" style="font-size:10px;">
+        <option value="">کومپانیا</option>
+      </select>
+      <input id="br-barmtast" type="number" placeholder="%" value="0">
+      <button class="add-save-btn" onclick="saveBuyRow()">+</button>
+    </div>
+
+    <!-- COLUMN HEADERS -->
+    <div class="buy-thead2">
+      <div>باڕکۆد</div>
+      <div style="text-align:right;">ناوی کاڵا</div>
+      <div>کارتون</div>
+      <div>دانە</div>
+      <div>فرۆش جملە</div>
+      <div>فرۆش مفرد</div>
+      <div>قفل</div>
+      <div>کڕین IQD</div>
+      <div>ئیکسپایر</div>
+      <div>کومپانیا</div>
+      <div>%بارمتاست</div>
+      <div>✕</div>
+    </div>
+
+    <!-- ROWS -->
+    <div style="flex:1;overflow-y:auto;" id="buy-body2">
+      <div class="empty-inv"><div class="icon">📦</div><div>هیچ کڕینێک نییە</div></div>
+    </div>
+
+    <!-- FOOTER TOTALS -->
+    <div class="buy-footer2">
+      <div class="bf-item"><div class="bf-label">کۆز بی دینار IQD</div><div class="bf-val green" id="bf-dinar">0</div></div>
+      <div class="bf-sep"></div>
+      <div class="bf-item"><div class="bf-label">کۆز بی دۆلار $</div><div class="bf-val blue" id="bf-dollar">0</div></div>
+      <div class="bf-sep"></div>
+      <div class="bf-item"><div class="bf-label">عددی کارتون</div><div class="bf-val amber" id="bf-carton">0</div></div>
+      <div class="bf-sep"></div>
+      <div class="bf-item"><div class="bf-label">کۆی دانە</div><div class="bf-val" style="color:#c084fc;" id="bf-pcs">0</div></div>
+      <div class="bf-sep"></div>
+      <div class="bf-item"><div class="bf-label">ژمارەی کاڵا</div><div class="bf-val" style="color:#fff;" id="bf-count">0</div></div>
+      <div style="margin-right:auto;display:flex;align-items:center;gap:6px;">
+        <span style="font-size:10px;color:#475569;">Ex:</span>
+        <span style="font-size:12px;font-weight:800;color:#fbbf24;" id="bf-exrate">1560</span>
+        <span style="font-size:10px;color:#475569;">IQD/$</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ ITEMS TAB — ماددەکان ══ -->
+  <div class="panel" id="panel-items" style="display:none;flex-direction:column;background:#f8fafc;">
+
+    <!-- TOP BAR -->
+    <div class="items-topbar">
+      <div class="items-topbar-right">
+        <span class="items-title">📦 ماددەکان — لیستی کاڵاکان</span>
+        <div class="items-search-wrap">
+          <span>🔍</span>
+          <input type="text" id="items-search" placeholder="گەڕان بەناف یان باڕکۆد..." oninput="renderItemsTab()">
+        </div>
+      </div>
+      <div class="items-topbar-left">
+        <button class="itb-btn purple" onclick="openModal('ئیکسپایری')">
+          <span id="items-exp-badge-btn">⏳ ئیکسپایری</span>
+          <span id="items-exp-count" style="background:#dc2626;border-radius:10px;padding:1px 6px;font-size:10px;display:none;">0</span>
+        </button>
+        <button class="itb-btn blue" onclick="showAddItemInline()">➕ زیادکردنی ماددەیەک</button>
+        <button class="itb-btn green" onclick="openModal('نرخنامە')">☰ نرخنامە</button>
+        <button class="itb-btn orange" onclick="exportItemsCSV()">⬇ Export CSV</button>
+        <button class="itb-btn gray" onclick="openModal('گۆڕینی نرخ')">✏️ گۆڕینی نرخ</button>
+      </div>
+    </div>
+
+    <!-- STATS BAR -->
+    <div class="items-stats-bar">
+      <div class="isb-item">
+        <span class="isb-label">کۆی ماددەکان:</span>
+        <span class="isb-val blue" id="isb-total">0</span>
+      </div>
+      <div class="isb-sep"></div>
+      <div class="isb-item">
+        <span class="isb-label">قفل:</span>
+        <span class="isb-val amber" id="isb-qfl">0</span>
+      </div>
+      <div class="isb-sep"></div>
+      <div class="isb-item">
+        <span class="isb-label">کومپانیاکان:</span>
+        <span class="isb-val green" id="isb-comp">0</span>
+      </div>
+      <div class="isb-sep"></div>
+      <div class="isb-item">
+        <span class="isb-label">ئیکسپایربوو:</span>
+        <span class="isb-val red" id="isb-exp">0</span>
+      </div>
+      <div class="isb-sep"></div>
+      <div class="isb-item">
+        <span class="isb-label">کۆز بی فرۆش جملە IQD:</span>
+        <span class="isb-val purple" id="isb-sellsum">0</span>
+      </div>
+      <div class="isb-sep"></div>
+      <div class="isb-item">
+        <span class="isb-label">کۆز بی کڕین $:</span>
+        <span class="isb-val blue" id="isb-buydollar">0</span>
+      </div>
+    </div>
+
+    <!-- INLINE ADD ROW (hidden by default) -->
+    <div class="items-add-row" id="items-add-row" style="display:none;">
+      <input id="ia-bc"    placeholder="باڕکۆد..." style="width:110px;">
+      <input id="ia-name"  placeholder="ناوی کاڵا..." style="flex:1;">
+      <input id="ia-buy"   type="number" placeholder="کڕین IQD" style="width:90px;">
+      <input id="ia-sell"  type="number" placeholder="فرۆش جملە" style="width:90px;">
+      <input id="ia-muf"   type="number" placeholder="فرۆش مفرد" style="width:90px;">
+      <input id="ia-qfl"   type="number" placeholder="قفل" style="width:75px;">
+      <select id="ia-unit" style="width:80px;"><option>دانە</option><option>بستە</option><option>کارتون</option><option>کخ</option></select>
+      <select id="ia-cat"  style="width:85px;">${['تاف','ئارێ','مریشک','سبی','ملاک','دهن','کولالتر','برنج'].map(c=>`<option>${c}</option>`).join('')}</select>
+      <input id="ia-exp"   type="date" title="ئیکسپایر" style="width:120px;">
+      <select id="ia-company" style="width:90px;"><option value="">کومپانیا</option></select>
+      <button onclick="saveItemInline()" style="background:#16a34a;color:#fff;border:none;border-radius:6px;padding:5px 14px;font-size:11px;font-weight:700;cursor:pointer;">✓ تۆمار</button>
+      <button onclick="document.getElementById('items-add-row').style.display='none'" style="background:#e2e8f0;color:var(--text);border:none;border-radius:6px;padding:5px 10px;font-size:11px;cursor:pointer;">✕</button>
+    </div>
+
+    <!-- COLUMN HEADERS -->
+    <div class="items-thead">
+      <div>کردار</div>
+      <div>باڕکۆد</div>
+      <div style="text-align:right;">ناوی ماددە</div>
+      <div>ناقی بەدەست</div>
+      <div>نەجل ئیکسپایر</div>
+      <div>%</div>
+      <div>کڕنی دینار</div>
+      <div>فرۆش جملە</div>
+      <div>فرۆش مفرد</div>
+      <div>قفل</div>
+      <div>کڕنی دۆلار</div>
+      <div>بارمتاست%</div>
+      <div>وحدە</div>
+    </div>
+
+    <!-- ROWS BODY -->
+    <div class="items-body" id="items-body">
+      <div class="empty-inv"><div class="icon">📦</div><div>هیچ ماددەیەک نییە</div></div>
+    </div>
+
+    <!-- FOOTER -->
+    <div class="items-footer">
+      <div class="if-item"><span class="if-label">کۆی ماددەکان</span><span class="if-val white" id="if-count">0</span></div>
+      <div class="if-sep"></div>
+      <div class="if-item"><span class="if-label">کۆز بی کڕین IQD</span><span class="if-val green" id="if-buy-iqd">0</span></div>
+      <div class="if-sep"></div>
+      <div class="if-item"><span class="if-label">کۆز بی فرۆش جملە IQD</span><span class="if-val purple" id="if-sell-jum">0</span></div>
+      <div class="if-sep"></div>
+      <div class="if-item"><span class="if-label">کۆز بی فرۆش مفرد IQD</span><span class="if-val green" id="if-sell-muf">0</span></div>
+      <div class="if-sep"></div>
+      <div class="if-item"><span class="if-label">کۆز بی کڕین $</span><span class="if-val blue" id="if-buy-dollar">0</span></div>
+      <div class="if-sep"></div>
+      <div class="if-item"><span class="if-label">کومپانیاکان</span><span class="if-val amber" id="if-companies">1</span></div>
+    </div>
+  </div>
+
+  <!-- ══ HISTORY TAB ══ -->
+  <div class="panel" id="panel-hist" style="display:none;flex-direction:column;background:#fff;border-left:1px solid var(--border);">
+    <div class="hist-toolbar">
+      <span style="font-size:12px;font-weight:700;color:var(--muted);">بەروار:</span>
+      <input type="date" id="hist-from" style="border:1px solid var(--border);border-radius:7px;padding:4px 8px;font-size:12px;font-family:inherit;outline:none;">
+      <span style="font-size:11px;color:var(--muted);">بۆ</span>
+      <input type="date" id="hist-to" style="border:1px solid var(--border);border-radius:7px;padding:4px 8px;font-size:12px;font-family:inherit;outline:none;">
+      <button class="m-btn blue" style="padding:5px 13px;font-size:11px;" onclick="filterHistory()">🔍 گەڕان</button>
+      <button class="m-btn cancel" style="padding:5px 13px;font-size:11px;" onclick="loadAllHistory()">هەمووی</button>
+      <div style="margin-right:auto;font-size:11px;color:var(--muted);">کاشیر: <strong>sayd</strong></div>
+    </div>
+    <div class="hist-head">
+      <div>فاتورە</div><div>بەروار</div><div>کاشیر</div><div>کاڵاکان</div><div>کۆ IQD</div><div>جۆر</div><div>کردار</div>
+    </div>
+    <div class="hist-table-wrap" id="hist-body">
+      <div class="empty-inv"><div class="icon">📋</div><div>هیچ فاتورایەک نییە</div></div>
+    </div>
+  </div>
+
+  <!-- SIDE PANEL (لای راست — ستووی یەکەم لە گرید) -->
+  <div class="side-panel">
+    <div class="side-head">▲ MANAGER</div>
+    <button class="smenu-btn exp-menu" onclick="openModal('ئیکسپایری')">
+      <span class="sm-icon">⏳</span><span style="flex:1;">سیستەمی ئیکسپایری</span>
+      <span id="side-exp-badge" style="background:#dc2626;color:#fff;border-radius:20px;padding:1px 7px;font-size:10px;font-weight:900;display:none;">0</span>
+    </button>
+    <button class="smenu-btn" onclick="toggleReceipt()"><span class="sm-icon">🧾</span>عرض — پسیلەی ژیو</button>
+    <button class="smenu-btn" onclick="addCustomerTab()"><span class="sm-icon">👥</span>زیادکردنی کریارەکی</button>
+    <button class="smenu-btn" onclick="openModal('پرینتی هەمووی')"><span class="sm-icon">🖨</span>چاپ هەمووی کریاران</button>
+    <button class="smenu-btn" onclick="openModal('فروتنا ماددهی')"><span class="sm-icon">📈</span>فروتنا ماددهی</button>
+    <button class="smenu-btn" onclick="openModal('زیدەکرنا کومپانیەکا')"><span class="sm-icon">🏢</span>زیدەکرنا کومپانیەکا</button>
+    <button class="smenu-btn" onclick="openModal('لیستی کومپانیا')"><span class="sm-icon">📋</span>لیستی کومپانیا</button>
+    <button class="smenu-btn" onclick="openModal('زیدەکرنا کریارەکی')"><span class="sm-icon">👤</span>زیدەکرنا کریارەکی</button>
+    <button class="smenu-btn" onclick="openModal('لیستی کریار')"><span class="sm-icon">👥</span>لیستی کریار</button>
+    <button class="smenu-btn" onclick="openModal('نیشاندانا زانیاریان')"><span class="sm-icon">📊</span>ڕاپۆرتی گشتی</button>
+    <button class="smenu-btn" onclick="openModal('داخل کردنا خەرجیا')"><span class="sm-icon">💸</span>داخل کردنا خەرجیا</button>
+    <button class="smenu-btn" onclick="switchTab('items',document.querySelectorAll('.tab')[2])"><span class="sm-icon">📦</span>ماددێت — کاڵاکان</button>
+    <button class="smenu-btn" onclick="openModal('گۆڕینی نرخ')"><span class="sm-icon">✏️</span>گۆڕینی نرخ</button>
+    <button class="smenu-btn" onclick="openModal('قسط')"><span class="sm-icon">📅</span>قسط</button>
+    <button class="smenu-btn" onclick="openModal('فەرمانبەران')"><span class="sm-icon">👔</span>فەرمانبەران</button>
+    <button class="smenu-btn" onclick="openModal('نرخنامە')"><span class="sm-icon">🏷</span>چاپکرنا بهایی</button>
+    <div class="side-section">دیاریکردنی جۆر</div>
+    <div class="mode-group">
+      <label class="mode-label"><input type="radio" name="mode" value="disc"> لێخوش بوون</label>
+      <label class="mode-label"><input type="radio" name="mode" value="pct" checked> داشکاندن %</label>
+    </div>
+    <div class="side-section">ئامرازەکان</div>
+    <button class="smenu-btn" style="color:#fbbf24;" onclick="showToast('باڕکۆدی چاپکرا','warn')"><span class="sm-icon">🏷</span>Barcode چاپ</button>
+    <button class="smenu-btn" onclick="openModal('گۆڕینی بۆ دۆلار')"><span class="sm-icon">💱</span>گۆڕینی دۆلار</button>
+  </div>
+
+  <!-- CATEGORIES (ناوەڕاست — ستووی دووەم) -->
+  <div class="cat-panel">
+    <div class="panel-head">📦 کاتیگۆری</div>
+    <div class="cat-list">
+      <button class="cat-btn active" onclick="setCat(this,'all')">📦 هەمووی</button>
+      <button class="cat-btn" onclick="setCat(this,'برنج')">🍚 برنج</button>
+      <button class="cat-btn" onclick="setCat(this,'دهن')">🫙 دهن</button>
+      <button class="cat-btn" onclick="setCat(this,'کولالتر')">🧴 کولالتر</button>
+      <button class="cat-btn" onclick="setCat(this,'مریشک')">🍗 مریشک</button>
+      <button class="cat-btn" onclick="setCat(this,'تاف')">📫 تاف</button>
+      <button class="cat-btn" onclick="setCat(this,'ئارێ')">🌾 ئارێ</button>
+      <button class="cat-btn" onclick="setCat(this,'سبی')">🥬 سبزی</button>
+      <button class="cat-btn" onclick="setCat(this,'ملاک')">🥛 ملاک</button>
+    </div>
+    <div class="panel-head" style="margin-top:2px;">⚡ خێرا</div>
+    <div class="quick-panel"><div class="qgrid" id="qgrid"></div></div>
+  </div>
+
+  <!-- INVOICE / BUY / HISTORY PANELS (لای چەپ — ستووی سێیەم = گەورەترین) -->
+
+</div><!-- /main -->
+
+<!-- ═══════════ FIREBASE + LOGIC ═══════════ -->
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { getDatabase,ref,set,get,push,remove,onValue,serverTimestamp }
+  from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+
+const FC={
+  apiKey:"AIzaSyC8CYfQIO9t6ePSnXNMywVkCOK5P_3Ls-I",
+  authDomain:"qarok-app.firebaseapp.com",
+  databaseURL:"https://qarok-app-default-rtdb.firebaseio.com",
+  projectId:"qarok-app",
+  storageBucket:"qarok-app.firebasestorage.app",
+  messagingSenderId:"798003700179",
+  appId:"1:798003700179:web:602042229875dae0a98f26"
+};
+const app=initializeApp(FC);
+const db=getDatabase(app);
+
+function setDbStatus(s){
+  const dot=document.getElementById('db-dot'),lbl=document.getElementById('db-label');
+  if(s==='online'){dot.className='db-dot';lbl.textContent='Firebase ✓';}
+  else if(s==='syncing'){dot.className='db-dot syncing';lbl.textContent='Sync...';}
+  else{dot.className='db-dot offline';lbl.textContent='Offline';}
+}
+function o2a(o){if(!o)return[];return Object.entries(o).map(([k,v])=>({...v,fbKey:k}));}
+
+// ── GLOBALS ──
+window.products=[];window.companies=[];window.customers=[];
+window.expenses=[];window.employees=[];window.installments=[];
+window.salesHistory=[];window.expItems=[];window.purchases=[];
+window.expFilter='all';window.alarmEnabled=true;
+window.alarmFiredToday={0:false,1:false,2:false};
+window.alarmLog=[];window.snoozeUntil=null;
+window.curCat='all';window.currentInvNum=1;
+const todayStr=new Date().toISOString().split('T')[0];
+window.todayStr=todayStr;
+
+// ═══════════════════════════════════════
+// MULTI-CUSTOMER STATE
+// ═══════════════════════════════════════
+window.customers_tabs=[
+  {id:1, name:'کریار ١', cart:[], disc:0}
+];
+window.activeCustId=1;
+window._custCounter=1;
+
+function getActiveCart(){
+  const tab=window.customers_tabs.find(t=>t.id===window.activeCustId);
+  return tab?tab.cart:[];
+}
+function getActivedisc(){
+  const tab=window.customers_tabs.find(t=>t.id===window.activeCustId);
+  return tab?tab.disc:0;
+}
+function setActiveDisc(v){
+  const tab=window.customers_tabs.find(t=>t.id===window.activeCustId);
+  if(tab)tab.disc=v;
+}
+function getCart(){return getActiveCart();}
+
+// Exchange rate
+window.getExRate=()=>parseFloat(document.getElementById('ex-rate').value)||1560;
+window.saveExRate=()=>{
+  try{localStorage.setItem('pos_exrate',document.getElementById('ex-rate').value);}catch(e){}
+  updateStatus();updateReceipt();
+};
+
+// ── FB SAVE HELPERS ──
+async function fbSet(path,data){setDbStatus('syncing');await set(ref(db,path),data);setDbStatus('online');}
+async function fbPush(path,data){setDbStatus('syncing');const r=await push(ref(db,path),data);setDbStatus('online');return r;}
+async function fbRemove(path){setDbStatus('syncing');await remove(ref(db,path));setDbStatus('online');}
+
+window._fb={db,ref,set,get,push,remove,o2a,fbSet,fbPush,fbRemove,
+  async saveSettings(extra={}){
+    await fbSet('pos/settings',{
+      alarmEnabled:window.alarmEnabled,alarmFiredDate:todayStr,
+      alarmFiredToday:window.alarmFiredToday,
+      alarmLog:window.alarmLog.slice(0,50),
+      alarmTimes:getAlarmTimes(),...extra
+    });
+  }
+};
+
+// ── LOAD ALL ──
+async function loadAll(){
+  setDbStatus('syncing');
+  try{
+    const snap=await get(ref(db,'pos'));
+    const d=snap.val()||{};
+    if(d.products&&Object.keys(d.products).length>0){window.products=o2a(d.products);}
+    else{await seedProducts();}
+    window.companies=o2a(d.companies);
+    window.customers=o2a(d.customers);
+    window.expenses=o2a(d.expenses);
+    window.employees=o2a(d.employees);
+    window.installments=o2a(d.installments);
+    window.expItems=o2a(d.expItems);
+    window.purchases=o2a(d.purchases);
+    if(d.sales){window.salesHistory=o2a(d.sales).sort((a,b)=>(b.ts||0)-(a.ts||0)).slice(0,200);}
+    if(d.settings){
+      const s=d.settings;
+      window.alarmEnabled=s.alarmEnabled!==false;
+      window.alarmLog=Array.isArray(s.alarmLog)?s.alarmLog:[];
+      if(s.alarmFiredDate===todayStr&&s.alarmFiredToday)window.alarmFiredToday=s.alarmFiredToday;
+      if(s.alarmTimes)localStorage.setItem('exp_alarm_times',JSON.stringify(s.alarmTimes));
+    }
+    if(d.meta&&d.meta.invNum)window.currentInvNum=d.meta.invNum;
+    if(!window.expItems.length)await seedExpItems();
+    setDbStatus('online');
+  }catch(err){
+    console.error(err);setDbStatus('offline');
+    showToast('Firebase نەسەلمی — offline mode','error');
+    await seedProducts();
+  }
+  try{const r=localStorage.getItem('pos_exrate');if(r)document.getElementById('ex-rate').value=r;}catch(e){}
+  document.getElementById('tdate').textContent=new Date().toLocaleDateString('ku');
+  document.getElementById('inv-num').textContent=String(window.currentInvNum).padStart(6,'0');
+  hideLoading();renderQuick();renderInvoice();updateExpBadges();
+  renderHistoryTab();renderBuyTab();populateBuyCompanySelects();renderCustTabs();
+  setInterval(checkAlarms,30000);checkAlarms();
+  // Init receipt
+  document.getElementById('r-date-sub').textContent='بەروار: '+new Date().toLocaleDateString('ku');
+  document.getElementById('r-inv-num').textContent=String(window.currentInvNum).padStart(6,'0');
+  updateReceipt();
+}
+
+function hideLoading(){
+  const el=document.getElementById('db-loading');
+  el.classList.add('hidden');setTimeout(()=>el.style.display='none',600);
+}
+
+onValue(ref(db,'pos/products'),snap=>{if(!snap.exists())return;window.products=o2a(snap.val());renderQuick();renderItemsTab();});
+onValue(ref(db,'pos/expItems'),snap=>{if(!snap.exists())return;window.expItems=o2a(snap.val());updateExpBadges();});
+onValue(ref(db,'pos/sales'),snap=>{if(!snap.exists())return;window.salesHistory=o2a(snap.val()).sort((a,b)=>(b.ts||0)-(a.ts||0)).slice(0,200);renderHistoryTab();});
+onValue(ref(db,'pos/purchases'),snap=>{if(!snap.exists())return;window.purchases=o2a(snap.val());renderBuyTab();populateBuyCompanySelects();});
+
+// ── SEEDS ──
+async function seedProducts(){
+  const dp=[
+    {id:1,name:'تاف کارتون',bc:'94524',price:2000,buy:1800,unit:'کارتون',cat:'تاف',w:0,pcsPerCarton:12},
+    {id:2,name:'ئارێ بیشلر 25کخ',bc:'5214778',price:22000,buy:20000,unit:'بستە',cat:'ئارێ',w:25,pcsPerCarton:1},
+    {id:3,name:'ئارێ شەبو 25کخ',bc:'6545698',price:21000,buy:19000,unit:'بستە',cat:'ئارێ',w:25,pcsPerCarton:1},
+    {id:4,name:'هیک سبی',bc:'7533435',price:5500,buy:5000,unit:'دانە',cat:'سبی',w:0,pcsPerCarton:24},
+    {id:5,name:'مریشک کوزدە 2200گ',bc:'9900001',price:18000,buy:16000,unit:'دانە',cat:'مریشک',w:2.2,pcsPerCarton:8},
+    {id:6,name:'مریشک کوزدە 1800گ',bc:'9900002',price:15000,buy:13500,unit:'دانە',cat:'مریشک',w:1.8,pcsPerCarton:8},
+    {id:7,name:'سبنک 2کخ',bc:'9900003',price:3500,buy:3000,unit:'دانە',cat:'سبی',w:2,pcsPerCarton:6},
+    {id:8,name:'ملاک بوادی',bc:'9900004',price:4500,buy:4000,unit:'دانە',cat:'ملاک',w:0,pcsPerCarton:12},
+    {id:9,name:'مریشک 1600گ ترکی',bc:'9900005',price:14000,buy:12500,unit:'دانە',cat:'مریشک',w:1.6,pcsPerCarton:8},
+    {id:10,name:'مریشک 1400گ ترکی',bc:'9900006',price:12500,buy:11000,unit:'دانە',cat:'مریشک',w:1.4,pcsPerCarton:8},
+    {id:11,name:'ملاک ئاکری',bc:'9900007',price:5000,buy:4500,unit:'دانە',cat:'ملاک',w:0,pcsPerCarton:12},
+    {id:12,name:'جە نک 2کخ',bc:'9900008',price:6000,buy:5500,unit:'دانە',cat:'سبی',w:2,pcsPerCarton:6},
+    {id:13,name:'جە یک ماعون',bc:'9900009',price:3000,buy:2700,unit:'دانە',cat:'سبی',w:1,pcsPerCarton:12},
+    {id:14,name:'سینک هەسیی',bc:'9900010',price:7000,buy:6000,unit:'دانە',cat:'سبی',w:0,pcsPerCarton:6},
+    {id:15,name:'دهن',bc:'11002',price:18000,buy:16000,unit:'دانە',cat:'دهن',w:0,pcsPerCarton:12},
+    {id:16,name:'کولالتر',bc:'11003',price:5000,buy:4500,unit:'دانە',cat:'کولالتر',w:0,pcsPerCarton:24},
+    {id:17,name:'برنج',bc:'11001',price:35000,buy:32000,unit:'بستە',cat:'برنج',w:0,pcsPerCarton:1},
+  ];
+  const obj={};dp.forEach(p=>{obj[p.id]=p;});
+  await fbSet('pos/products',obj);
+  window.products=dp.map(p=>({...p,fbKey:String(p.id)}));
+}
+async function seedExpItems(){
+  function dDate(d){const n=new Date();n.setDate(n.getDate()+d);return n.toISOString().split('T')[0];}
+  const defaults=[
+    {id:'exp1',name:'مریشک کوزدە',cat:'مریشک',qty:12,exp:dDate(-2)},
+    {id:'exp2',name:'ملاک بوادی',cat:'ملاک',qty:8,exp:dDate(1)},
+    {id:'exp3',name:'هیک سبی',cat:'سبی',qty:20,exp:dDate(3)},
+    {id:'exp4',name:'سبنک 2کخ',cat:'سبی',qty:5,exp:dDate(6)},
+    {id:'exp5',name:'ئارێ بیشلر',cat:'ئارێ',qty:30,exp:dDate(60)},
+  ];
+  const obj={};defaults.forEach(i=>{obj[i.id]=i;});
+  await fbSet('pos/expItems',obj);
+  window.expItems=defaults.map(i=>({...i,fbKey:i.id}));
+}
+
+// ── TAB SWITCHER ──
+window.switchTab=function(tab,el){
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  el.classList.add('active');
+  ['pos','buy','items','hist'].forEach(t=>{
+    const p=document.getElementById('panel-'+t);
+    if(p){p.style.display=t===tab?'flex':'none';}
+  });
+  if(tab==='hist')renderHistoryTab();
+  if(tab==='buy'){renderBuyTab();populateBuyCompanySelects();}
+  if(tab==='items'){renderItemsTab();}
+};
+
+// ── TOAST ──
+let _tt=null;
+window.showToast=function(msg,type='ok'){
+  const t=document.getElementById('toast');
+  t.textContent=msg;t.className='toast show'+(type==='error'?' error':type==='warn'?' warn':'');
+  clearTimeout(_tt);_tt=setTimeout(()=>t.className='toast',2500);
+};
+
+// ═══════════════════════════════════════
+// ── NEW: عرض — LIVE RECEIPT ──
+// ═══════════════════════════════════════
+window._receiptOpen=false;
+window.toggleReceipt=function(){
+  window._receiptOpen=!window._receiptOpen;
+  const sidebar=document.getElementById('receipt-sidebar');
+  const btn=document.getElementById('receipt-toggle-btn');
+  if(window._receiptOpen){
+    sidebar.classList.add('open');
+    btn.classList.add('sidebar-open');
+    btn.innerHTML='✕ داخستن';
+  }else{
+    sidebar.classList.remove('open');
+    btn.classList.remove('sidebar-open');
+    btn.innerHTML='🧾 عرض';
+  }
+  updateReceipt();
+};
+
+window.updateReceipt=function(){
+  const cart=getActiveCart();
+  const disc=getActivedisc();
+  const exRate=getExRate();
+  const sell=cart.reduce((s,i)=>s+i.total,0);
+  const final=Math.max(0,sell-disc);
+  const itemsEl=document.getElementById('receipt-items');
+  const methodVal=document.getElementById('pay-method').value;
+  const methodMap={cash:'💵 نقد',card:'💳 کارت',debt:'📋 قەرز'};
+  document.getElementById('r-method-chip').textContent=methodMap[methodVal]||'💵 نقد';
+  document.getElementById('r-inv-num').textContent=String(window.currentInvNum).padStart(6,'0');
+  const tab=window.customers_tabs.find(t=>t.id===window.activeCustId);
+  const custName=tab?tab.name:'کریار';
+
+  if(!cart.length){
+    itemsEl.innerHTML='<div class="receipt-empty">🛒 '+custName+'<br>هیچ کاڵایەک نییە</div>';
+  }else{
+    itemsEl.innerHTML=cart.map(item=>`
+      <div class="receipt-item-row">
+        <div class="receipt-item-name">${item.name}</div>
+        <div class="receipt-item-qty">×${item.qty}</div>
+        <div class="receipt-item-total">${item.total.toLocaleString()}</div>
+      </div>`).join('');
+  }
+  document.getElementById('r-sub').textContent=sell.toLocaleString()+' IQD';
+  const discRow=document.getElementById('r-disc-row');
+  if(disc>0){discRow.style.display='flex';document.getElementById('r-disc').textContent='-'+disc.toLocaleString()+' IQD';}
+  else{discRow.style.display='none';}
+  document.getElementById('r-final').textContent=final.toLocaleString()+' IQD';
+  document.getElementById('r-dollar').textContent='$ '+(final/exRate).toFixed(3);
+};
+window.updateReceiptMeta=function(){updateReceipt();};
+
+window.printCurrentReceipt=function(){
+  const cart=getActiveCart();
+  const disc=getActivedisc();
+  const exRate=getExRate();
+  const sell=cart.reduce((s,i)=>s+i.total,0);
+  const final=Math.max(0,sell-disc);
+  const invNum=window.currentInvNum;
+  const tab=window.customers_tabs.find(t=>t.id===window.activeCustId);
+  const custName=tab?tab.name:'کریار';
+  buildAndPrintReceipt({cart,disc,sell,final,exRate,invNum,custName});
+};
+
+function buildAndPrintReceipt({cart,disc,sell,final,exRate,invNum,custName}){
+  const win=window.open('','_blank','width=320,height=600');
+  win.document.write(`<!DOCTYPE html><html dir="rtl"><head>
+  <meta charset="UTF-8"><title>پسیلە ${invNum}</title>
+  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700;900&display=swap" rel="stylesheet">
+  <style>
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{font-family:Tajawal,sans-serif;direction:rtl;padding:4mm 3mm;width:80mm;font-size:11px;background:#fff;color:#000;}
+  .center{text-align:center;}
+  .bold{font-weight:700;}
+  .xbold{font-weight:900;}
+  .store{font-size:18px;font-weight:900;margin-bottom:2px;}
+  .dash{border-top:1px dashed #333;margin:5px 0;}
+  .row{display:flex;justify-content:space-between;padding:3px 0;}
+  .row-name{flex:1;}
+  .row-qty{color:#555;width:28px;text-align:center;}
+  .row-total{font-weight:700;width:70px;text-align:left;}
+  .total-box{text-align:center;font-size:20px;font-weight:900;background:#000;color:#fff;padding:6px;border-radius:6px;margin:6px 0;}
+  .dollar{text-align:center;font-size:13px;color:#1a4a8a;font-weight:700;}
+  .thankyou{text-align:center;margin-top:8px;padding-top:6px;border-top:1px dashed #999;}
+  .thankyou-main{font-size:14px;font-weight:900;color:#0f2d5e;line-height:1.6;}
+  .thankyou-sub{font-size:10px;color:#666;margin-top:2px;}
+  .datetime{text-align:center;font-size:10px;color:#555;margin:3px 0;direction:ltr;}
+  @media print{body{width:80mm;}}
+  </style></head><body>
+  <div class="center">
+    <div class="store">سید ئایوب بازار</div>
+    <div class="datetime">${new Date().toLocaleDateString('ku',{year:'numeric',month:'long',day:'numeric'})} — ${new Date().toLocaleTimeString('ku')}</div>
+    <div style="font-size:10px;">فاتورە: <strong>${String(invNum).padStart(6,'0')}</strong>${custName&&custName!=='کریار ١'?' | '+custName:''}</div>
+    <div style="font-size:10px;">کاشیر: sayd</div>
+  </div>
+  <div class="dash"></div>
+  ${cart.map(i=>`<div class="row"><span class="row-name">${i.name}</span><span class="row-qty">×${i.qty}</span><span class="row-total">${i.total.toLocaleString()}</span></div>`).join('')}
+  <div class="dash"></div>
+  ${disc>0?`<div class="row"><span>داشکاندن</span><span style="color:#dc2626;">-${disc.toLocaleString()}</span></div>`:''}
+  <div class="total-box">${final.toLocaleString()} IQD</div>
+  <div class="dollar">$ ${(final/exRate).toFixed(3)}</div>
+  <div class="dash"></div>
+  <div class="thankyou">
+    <div class="thankyou-main">🙏 سوپاس بۆ بازارکرنا وە<br>د گەل مێ</div>
+    <div class="thankyou-sub">سید ئایوب بازار ✨</div>
+  </div>
+  <script>window.onload=function(){window.print();setTimeout(()=>window.close(),1000);}<\/script>
+  </body></html>`);
+  win.document.close();
+}
+
+// ═══════════════════════════════════════
+// ── NEW: کریارەکی — MULTI CUSTOMER ──
+// ═══════════════════════════════════════
+window.addCustomerTab=function(){
+  window._custCounter++;
+  const newId=window._custCounter;
+  window.customers_tabs.push({id:newId,name:'کریار '+newId,cart:[],disc:0});
+  // Switch to new customer
+  switchCust(newId);
+  showToast('👤 کریار '+newId+' زیادکرا');
+};
+
+window.switchCust=function(id){
+  // Save current disc
+  const curTab=window.customers_tabs.find(t=>t.id===window.activeCustId);
+  if(curTab) curTab.disc=parseFloat(document.getElementById('disc-in').value)||0;
+  window.activeCustId=id;
+  // Load disc of new tab
+  const newTab=window.customers_tabs.find(t=>t.id===id);
+  document.getElementById('disc-in').value=newTab?newTab.disc:0;
+  document.getElementById('active-cust-chip').textContent='👤 '+(newTab?newTab.name:'کریار');
+  syncCustNameInput();
+  renderCustTabs();
+  renderInvoice();
+  updateMultiSummary();
+  updateReceipt();
+};
+
+window.removeCustomerTab=function(id){
+  if(window.customers_tabs.length<=1){showToast('لانیکەم یەک کریار پێویستە!','warn');return;}
+  window.customers_tabs=window.customers_tabs.filter(t=>t.id!==id);
+  if(window.activeCustId===id){
+    window.activeCustId=window.customers_tabs[0].id;
+    document.getElementById('disc-in').value=window.customers_tabs[0].disc;
+  }
+  renderCustTabs();renderInvoice();updateMultiSummary();updateReceipt();
+  showToast('کریار سڕایەوە','warn');
+};
+
+function renderCustTabs(){
+  const bar=document.getElementById('cust-tabs-bar');
+  const tabs=window.customers_tabs.map(t=>{
+    const total=t.cart.reduce((s,i)=>s+i.total,0);
+    const isActive=t.id===window.activeCustId;
+    return`<button class="cust-tab ${isActive?'active':''}" onclick="switchCust(${t.id})">
+      ${t.name}
+      ${total>0?`<span class="cust-tab-total">${total.toLocaleString()}</span>`:''}
+      ${window.customers_tabs.length>1?`<span class="cust-close" onclick="event.stopPropagation();removeCustomerTab(${t.id})">×</span>`:''}
+    </button>`;
+  }).join('');
+  // Keep add button
+  bar.innerHTML=tabs+`<button class="add-cust-btn" onclick="addCustomerTab()">+ کریارەکی زیاد</button>`;
+  // Show/hide multi summary
+  const ms=document.getElementById('multi-summary');
+  ms.style.display=window.customers_tabs.length>1?'flex':'none';
+  updateMultiSummary();
+}
+window.renderCustTabs=renderCustTabs;
+
+function updateMultiSummary(){
+  if(window.customers_tabs.length<=1){document.getElementById('multi-summary').style.display='none';return;}
+  document.getElementById('multi-summary').style.display='flex';
+  const exRate=getExRate();
+  const allTotal=window.customers_tabs.reduce((s,t)=>{
+    const sell=t.cart.reduce((a,i)=>a+i.total,0);
+    return s+Math.max(0,sell-t.disc);
+  },0);
+  const allProfit=window.customers_tabs.reduce((s,t)=>s+t.cart.reduce((a,i)=>a+(i.price-i.buy)*i.qty,0),0);
+  document.getElementById('ms-count').textContent=window.customers_tabs.length;
+  document.getElementById('ms-total').textContent=allTotal.toLocaleString();
+  document.getElementById('ms-dollar').textContent=(allTotal/exRate).toFixed(2);
+  document.getElementById('ms-profit').textContent=allProfit.toLocaleString();
+}
+
+window.sellAllCustomers=async function(){
+  const activeOnes=window.customers_tabs.filter(t=>t.cart.length>0);
+  if(!activeOnes.length){showToast('هیچ کاڵایەک نییە!','warn');return;}
+  const exRate=getExRate();
+  for(const tab of activeOnes){
+    const sell=tab.cart.reduce((s,i)=>s+i.total,0);
+    const final=Math.max(0,sell-tab.disc);
+    const buy=tab.cart.reduce((s,i)=>s+i.buy*i.qty,0);
+    const invNum=window.currentInvNum++;
+    const sale={
+      invNum,date:new Date().toISOString(),cashier:'sayd',
+      customer:tab.name,
+      items:tab.cart.map(i=>({id:i.id,name:i.name,bc:i.bc,qty:i.qty,price:i.price,total:i.total,buy:i.buy})),
+      total:sell,final,buy,disc:tab.disc,profit:sell-buy,
+      finalDollar:(final/exRate).toFixed(3),exRate,
+      method:document.getElementById('pay-method').value,ts:Date.now()
+    };
+    await fbPush('pos/sales',sale);
+    window.salesHistory.unshift(sale);
+  }
+  await fbSet('pos/meta/invNum',window.currentInvNum);
+  document.getElementById('inv-num').textContent=String(window.currentInvNum).padStart(6,'0');
+  showToast(`✓ ${activeOnes.length} کریار فرۆشران`);
+  // Reset all carts
+  window.customers_tabs.forEach(t=>{t.cart=[];t.disc=0;});
+  document.getElementById('disc-in').value=0;
+  renderInvoice();renderCustTabs();updateMultiSummary();updateReceipt();
+};
+
+// ── POS CART ──
+window.addItemById=function(id){
+  const p=window.products.find(x=>+x.id===+id);
+  if(!p){showToast('کاڵا نەدۆزرایەوە','error');return;}
+  const cart=getActiveCart();
+  const ex=cart.find(x=>+x.id===+p.id);
+  if(ex){ex.qty++;ex.total=ex.price*ex.qty;}
+  else cart.push({...p,qty:1,disc:0,total:p.price});
+  renderInvoice();
+  updateReceipt();
+  renderCustTabs();
+  showToast('✓ '+p.name);
+};
+window.scanBC=function(bc){
+  bc=bc.trim();document.getElementById('bc-in').value='';
+  if(!bc)return;
+  const p=window.products.find(x=>x.bc===bc);
+  if(p)addItemById(p.id);
+  else showToast('باڕکۆد نەدۆزرایەوە: '+bc,'error');
+  document.getElementById('bc-in').focus();
+};
+window.liveSearch=function(q){
+  q=q.trim();if(!q){renderQuick();return;}
+  const found=window.products.filter(p=>p.name.toLowerCase().includes(q.toLowerCase())||p.bc.includes(q));
+  document.getElementById('qgrid').innerHTML=found.slice(0,12).map(p=>`
+    <button class="q-btn" onclick="addItemById(${p.id})">
+      <div class="qname">${p.name}</div><div class="qprice">${p.price.toLocaleString()}</div>
+    </button>`).join('');
+};
+window.addFirstSearch=function(){
+  const q=document.getElementById('name-in').value.trim();
+  const found=window.products.filter(p=>p.name.toLowerCase().includes(q.toLowerCase())||p.bc.includes(q));
+  if(found.length>0){addItemById(found[0].id);document.getElementById('name-in').value='';renderQuick();}
+  else showToast('کاڵا نەدۆزرایەوە','error');
+};
+window.changeQty=function(id,delta,abs){
+  const cart=getActiveCart();
+  const item=cart.find(x=>+x.id===+id);if(!item)return;
+  if(abs!==undefined)item.qty=Math.max(1,abs);
+  else item.qty=Math.max(1,item.qty+delta);
+  item.total=item.price*item.qty;
+  renderInvoice();updateReceipt();renderCustTabs();
+};
+window.removeItem=function(id){
+  const tab=window.customers_tabs.find(t=>t.id===window.activeCustId);
+  if(tab)tab.cart=tab.cart.filter(x=>+x.id!==+id);
+  renderInvoice();updateReceipt();renderCustTabs();
+};
+
+function renderInvoice(){
+  const cart=getActiveCart();
+  const body=document.getElementById('inv-body');
+  if(!cart.length){
+    body.innerHTML='<div class="empty-inv"><div class="icon">🛒</div><div>کاڵایەک هەڵبژێرە...</div></div>';
+    updateStatus();return;
+  }
+  body.innerHTML=cart.map((item,i)=>`
+    <div class="inv-row ${i===0?'selected':''}">
+      <div class="bc">${item.bc}</div>
+      <div class="iname">${item.name}</div>
+      <div class="qty-ctrl">
+        <button class="qty-btn" onclick="changeQty(${item.id},-1)">−</button>
+        <input class="qty-in" type="number" value="${item.qty}" min="1" onchange="changeQty(${item.id},0,parseInt(this.value))">
+        <button class="qty-btn" onclick="changeQty(${item.id},+1)">+</button>
+      </div>
+      <div style="font-size:10px;color:var(--muted);">0%</div>
+      <div class="price">${item.price.toLocaleString()}</div>
+      <div class="total-cell">${item.total.toLocaleString()}</div>
+      <div><button class="del-btn" onclick="removeItem(${item.id})">✕</button></div>
+    </div>`).join('');
+  updateStatus();
+}
+window.renderInvoice=renderInvoice;
+
+function updateStatus(){
+  const cart=getActiveCart();
+  const disc=parseFloat(document.getElementById('disc-in').value)||0;
+  setActiveDisc(disc);
+  const sell=cart.reduce((s,i)=>s+i.total,0);
+  const buy=cart.reduce((s,i)=>s+i.buy*i.qty,0);
+  const qty=cart.reduce((s,i)=>s+i.qty,0);
+  const wt=cart.reduce((s,i)=>s+(i.w||0)*i.qty,0);
+  const final=Math.max(0,sell-disc);
+  const exRate=getExRate();
+  document.getElementById('s-buy').textContent=buy.toLocaleString();
+  document.getElementById('s-sell').textContent=sell.toLocaleString();
+  document.getElementById('s-profit').textContent=(sell-buy).toLocaleString();
+  document.getElementById('s-qty').textContent=qty;
+  document.getElementById('s-wt').textContent=wt.toFixed(1)+' کغ';
+  document.getElementById('s-final').textContent=final.toLocaleString();
+  document.getElementById('s-dollar').textContent=(final/exRate).toFixed(3);
+  updateReceipt();
+  updateMultiSummary();
+}
+window.updateStatus=updateStatus;
+
+window.clearAll=function(){
+  const tab=window.customers_tabs.find(t=>t.id===window.activeCustId);
+  if(tab){tab.cart=[];tab.disc=0;}
+  document.getElementById('disc-in').value=0;
+  document.getElementById('bc-in').value='';
+  document.getElementById('name-in').value='';
+  renderInvoice();renderQuick();updateReceipt();renderCustTabs();
+};
+
+window.doSell=async function(){
+  const cart=getActiveCart();
+  if(!cart.length){showToast('کاڵایەک هەڵبژێرە!','warn');return;}
+  const disc=parseFloat(document.getElementById('disc-in').value)||0;
+  setActiveDisc(disc);
+  const sell=cart.reduce((s,i)=>s+i.total,0);
+  const buy=cart.reduce((s,i)=>s+i.buy*i.qty,0);
+  const final=Math.max(0,sell-disc);
+  const exRate=getExRate();
+  const invNum=window.currentInvNum++;
+  const tab=window.customers_tabs.find(t=>t.id===window.activeCustId);
+  const sale={
+    invNum,date:new Date().toISOString(),cashier:'sayd',
+    customer:tab?tab.name:'کریار ١',
+    items:cart.map(i=>({id:i.id,name:i.name,bc:i.bc,qty:i.qty,price:i.price,total:i.total,buy:i.buy})),
+    total:sell,final,buy,disc,profit:sell-buy,
+    finalDollar:(final/exRate).toFixed(3),
+    exRate,method:document.getElementById('pay-method').value,ts:Date.now()
+  };
+  await fbPush('pos/sales',sale);
+  await fbSet('pos/meta/invNum',window.currentInvNum);
+  document.getElementById('inv-num').textContent=String(window.currentInvNum).padStart(6,'0');
+  window.salesHistory.unshift(sale);
+  showToast(`✓ فاتورە ${String(invNum).padStart(6,'0')} — ${final.toLocaleString()} IQD`);
+  // Auto-print receipt if sidebar open
+  if(window._receiptOpen){
+    buildAndPrintReceipt({cart:[...cart],disc,sell,final,exRate,invNum,custName:tab?tab.name:''});
+  }
+  clearAll();
+};
+
+window.holdSale=function(){if(!getActiveCart().length){showToast('سەبەتە خاوەنییە','warn');return;}showToast('⏸ مامەڵە هێشتراوە','warn');};
+window.doPrint=function(){
+  if(!getActiveCart().length){showToast('سەبەتە خاوەنییە','warn');return;}
+  printCurrentReceipt();
+};
+window.setCat=function(el,cat){
+  document.querySelectorAll('.cat-btn').forEach(b=>b.classList.remove('active'));
+  el.classList.add('active');window.curCat=cat;renderQuick();
+};
+function renderQuick(){
+  const list=window.curCat==='all'?window.products:window.products.filter(p=>p.cat===window.curCat);
+  document.getElementById('qgrid').innerHTML=list.slice(0,16).map(p=>`
+    <button class="q-btn" onclick="addItemById(${p.id})">
+      <div class="qname">${p.name}</div><div class="qprice">${p.price.toLocaleString()}</div>
+    </button>`).join('');
+}
+window.renderQuick=renderQuick;
+
+// ── HISTORY TAB ──
+function renderHistoryTab(list){
+  const data=list||window.salesHistory;
+  const body=document.getElementById('hist-body');
+  if(!data.length){body.innerHTML='<div class="empty-inv"><div class="icon">📋</div><div>هیچ فاتورایەک نییە</div></div>';return;}
+  body.innerHTML=data.map(s=>`
+    <div class="hist-row" onclick="showSaleDetail('${s.fbKey}')">
+      <div style="direction:ltr;font-size:11px;font-weight:700;color:var(--blue2);">${String(s.invNum||'').padStart(6,'0')}</div>
+      <div style="font-size:10px;direction:ltr;">${s.date?new Date(s.date).toLocaleDateString('ku'):''}</div>
+      <div style="font-weight:600;">${s.customer||'sayd'}</div>
+      <div style="text-align:right;font-size:11px;">${(s.items||[]).map(i=>i.name).join('، ').slice(0,40)}</div>
+      <div style="font-weight:800;color:#16a34a;">${(s.final||0).toLocaleString()}</div>
+      <div><span class="badge ${s.method==='cash'?'green':s.method==='card'?'blue':'orange'}">${s.method==='cash'?'نقد':s.method==='card'?'کارت':'قەرز'}</span></div>
+      <div><button onclick="event.stopPropagation();printSale('${s.fbKey}')" style="background:#eff6ff;color:var(--blue2);border:1px solid #bfdbfe;border-radius:5px;padding:2px 7px;font-size:10px;cursor:pointer;font-weight:700;">🖨 چاپ</button></div>
+    </div>`).join('');
+}
+window.filterHistory=function(){
+  const from=document.getElementById('hist-from').value;
+  const to=document.getElementById('hist-to').value;
+  if(!from&&!to){renderHistoryTab();return;}
+  const filtered=window.salesHistory.filter(s=>{
+    if(!s.date)return false;
+    const d=s.date.slice(0,10);
+    if(from&&d<from)return false;
+    if(to&&d>to)return false;
+    return true;
+  });
+  renderHistoryTab(filtered);
+};
+window.loadAllHistory=function(){
+  document.getElementById('hist-from').value='';
+  document.getElementById('hist-to').value='';
+  renderHistoryTab();
+};
+window.showSaleDetail=function(fbKey){
+  const s=window.salesHistory.find(x=>x.fbKey===fbKey);
+  if(!s)return;
+  openModal('وردەکاری فاتورا');
+  document.getElementById('modal-body').innerHTML=`
+    <div class="rcard-grid">
+      <div class="rcard"><div class="rc-label">فاتورە</div><div class="rc-val blue" style="font-size:16px;">${String(s.invNum||'').padStart(6,'0')}</div></div>
+      <div class="rcard"><div class="rc-label">کۆ IQD</div><div class="rc-val green">${(s.final||0).toLocaleString()}</div></div>
+      <div class="rcard"><div class="rc-label">کۆ $</div><div class="rc-val blue">${s.finalDollar||'—'}</div></div>
+      <div class="rcard"><div class="rc-label">سوود</div><div class="rc-val green">${(s.profit||0).toLocaleString()}</div></div>
+    </div>
+    ${s.customer?`<p style="font-size:12px;font-weight:700;margin-bottom:8px;">👤 کریار: ${s.customer}</p>`:''}
+    <table class="mtable"><thead><tr><th>کاڵا</th><th>ژمارە</th><th>نرخ IQD</th><th>کۆ IQD</th></tr></thead><tbody>
+    ${(s.items||[]).map(i=>`<tr><td>${i.name}</td><td>${i.qty}</td><td>${(i.price||0).toLocaleString()}</td><td style="font-weight:700;color:#16a34a;">${(i.total||0).toLocaleString()}</td></tr>`).join('')}
+    </tbody></table>`;
+  document.getElementById('modal-foot').innerHTML=`<button class="m-btn save" onclick="printSale('${fbKey}');closeModal()">🖨 چاپکردن</button><button class="m-btn cancel" onclick="closeModal()">داخستن</button>`;
+};
+window.printSale=function(fbKey){
+  const s=window.salesHistory.find(x=>x.fbKey===fbKey);if(!s)return;
+  buildAndPrintReceipt({
+    cart:s.items||[],
+    disc:s.disc||0,sell:s.total||0,final:s.final||0,
+    exRate:s.exRate||window.getExRate(),
+    invNum:s.invNum,
+    custName:s.customer||''
+  });
+};
+
+// ── BUY TAB — پڕۆفیشناڵ ──
+function populateBuyCompanySelects(){
+  const opts=['<option value="">کومپانیا</option>',...window.companies.map(c=>`<option value="${c.name}">${c.name}</option>`)].join('');
+  const f=document.getElementById('buy-filter-company');
+  const r=document.getElementById('br-company');
+  if(f)f.innerHTML='<option value="">هەمووی</option>'+window.companies.map(c=>`<option value="${c.name}">${c.name}</option>`).join('');
+  if(r)r.innerHTML=opts;
+}
+
+function renderBuyTab(){
+  populateBuyCompanySelects();
+  const exRate=getExRate();
+  document.getElementById('bf-exrate').textContent=exRate.toLocaleString();
+  let data=[...window.purchases].sort((a,b)=>new Date(b.date||0)-new Date(a.date||0));
+  // Filter by date
+  const dateF=document.getElementById('buy-date')?.value;
+  if(dateF)data=data.filter(p=>(p.date||'').startsWith(dateF));
+  // Filter by company
+  const compF=document.getElementById('buy-filter-company')?.value;
+  if(compF)data=data.filter(p=>p.company===compF);
+  // Filter by search
+  const q=(document.getElementById('buy-search')?.value||'').toLowerCase();
+  if(q)data=data.filter(p=>(p.name||'').toLowerCase().includes(q)||(p.bc||'').includes(q));
+
+  const body=document.getElementById('buy-body2');
+  if(!body)return;
+  if(!data.length){
+    body.innerHTML='<div class="empty-inv"><div class="icon">📦</div><div>هیچ کڕینێک نییە</div></div>';
+    updateBuyFooter2(data,exRate);return;
+  }
+  body.innerHTML=data.map(p=>{
+    const expCls=p.exp?(expStatus(p.exp)==='expired'?'exp-bad':expStatus(p.exp)==='soon'?'exp-warn':''):'';
+    const expTxt=p.exp?expBadge(p.exp):'<span style="color:#94a3b8;font-size:9px;">—</span>';
+    const buyDolar=p.buyDinar?(p.buyDinar/exRate).toFixed(2):'—';
+    return`<div class="buy-row2 ${expCls}">
+      <div style="font-size:9px;direction:ltr;color:var(--muted);">${p.bc||'—'}</div>
+      <div style="text-align:right;font-weight:700;font-size:11px;color:var(--text);">${p.name||''}</div>
+      <div style="font-weight:700;color:var(--blue2);">${p.cartons||0}</div>
+      <div>${p.pcs||0}</div>
+      <div style="color:#16a34a;font-weight:700;">${(p.sellWhole||0).toLocaleString()}<span class="pt-pill jum" style="display:block;">ج</span></div>
+      <div style="color:#0d9488;font-weight:700;">${(p.sellRetail||0).toLocaleString()}<span class="pt-pill muf" style="display:block;">م</span></div>
+      <div style="color:#d97706;font-weight:700;">${(p.sellQfl||0).toLocaleString()}<span class="pt-pill qfl" style="display:block;">ق</span></div>
+      <div style="color:#ea580c;font-weight:700;">${(p.buyDinar||0).toLocaleString()}<div style="font-size:9px;color:#3b82f6;">${buyDolar}$</div></div>
+      <div style="font-size:10px;">${expTxt}</div>
+      <div style="font-size:10px;color:var(--muted);">${p.company||'—'}</div>
+      <div>${p.barMtast||0}%</div>
+      <div><button onclick="deletePurchase2('${p.fbKey}')" style="background:#fee2e2;color:#dc2626;border:1px solid #fecaca;border-radius:4px;padding:2px 6px;cursor:pointer;font-size:11px;font-weight:700;">✕</button></div>
+    </div>`;
+  }).join('');
+  updateBuyFooter2(data,exRate);
+}
+function updateBuyFooter2(data,exRate){
+  exRate=exRate||getExRate();
+  const td=document.getElementById('bf-dinar');
+  const tdo=document.getElementById('bf-dollar');
+  const tc=document.getElementById('bf-carton');
+  const tp=document.getElementById('bf-pcs');
+  const tn=document.getElementById('bf-count');
+  if(!td)return;
+  const totalD=data.reduce((s,p)=>s+(p.buyDinar||0)*(p.cartons||1),0);
+  td.textContent=totalD.toLocaleString()+' IQD';
+  tdo.textContent=(totalD/exRate).toFixed(2)+' $';
+  tc.textContent=data.reduce((s,p)=>s+(p.cartons||0),0);
+  tp.textContent=data.reduce((s,p)=>s+(p.pcs||0),0);
+  tn.textContent=data.length;
+}
+
+window.clearBuyForm=function(){
+  ['br-bc','br-name','br-cartons','br-pcs','br-sell-jum','br-sell-muf','br-sell-qfl','br-buy-dinar','br-exp','br-barmtast'].forEach(id=>{
+    const el=document.getElementById(id);
+    if(el)el.value=id==='br-cartons'?'1':id==='br-barmtast'?'0':id==='br-pcs'?'0':'';
+  });
+  const c=document.getElementById('br-company');if(c)c.value='';
+  document.getElementById('br-bc')?.focus();
+};
+
+window.fillBuyFromBC=function(bc){
+  bc=bc.trim();if(!bc)return;
+  const p=window.products.find(x=>x.bc===bc);
+  if(p){
+    const n=document.getElementById('br-name');if(n)n.value=p.name;
+    const sw=document.getElementById('br-sell-jum');if(sw)sw.value=p.price;
+    const sm=document.getElementById('br-sell-muf');if(sm)sm.value=p.price;
+    const bd=document.getElementById('br-buy-dinar');if(bd)bd.value=p.buy;
+    showToast('✓ کاڵا دۆزرایەوە: '+p.name);
+  }
+  document.getElementById('br-name')?.focus();
+};
+
+window.saveBuyRow=async function(){
+  const name=(document.getElementById('br-name')?.value||'').trim();
+  if(!name){showToast('ناوی کاڵا داواکراوە!','error');return;}
+  const bc=(document.getElementById('br-bc')?.value||'').trim();
+  const cartons=parseFloat(document.getElementById('br-cartons')?.value)||0;
+  const pcs=parseFloat(document.getElementById('br-pcs')?.value)||0;
+  const sellWhole=parseFloat(document.getElementById('br-sell-jum')?.value)||0;
+  const sellRetail=parseFloat(document.getElementById('br-sell-muf')?.value)||0;
+  const sellQfl=parseFloat(document.getElementById('br-sell-qfl')?.value)||0;
+  const buyDinar=parseFloat(document.getElementById('br-buy-dinar')?.value)||0;
+  const exp=document.getElementById('br-exp')?.value||'';
+  const company=document.getElementById('br-company')?.value||'';
+  const barMtast=parseFloat(document.getElementById('br-barmtast')?.value)||0;
+  const item={
+    name,bc,cartons,pcs,sellWhole,sellRetail,sellQfl,
+    buyDinar,exp,company,barMtast,
+    date:todayStr,ts:Date.now()
+  };
+  const r=await fbPush('pos/purchases',item);
+  window.purchases.unshift({...item,fbKey:r.key});
+  // Auto-add expiry if date set
+  if(exp){
+    const expEntry={name,cat:company||'کڕین',qty:cartons||1,exp,added:new Date().toISOString()};
+    await fbPush('pos/expItems',expEntry);
+    window.expItems.push({...expEntry,fbKey:'tmp_b'+Date.now()});
+    updateExpBadges();
+  }
+  showToast('✓ کڕین تۆمارکرا'+(exp?' + ئیکسپایری':''));
+  clearBuyForm();
+  renderBuyTab();
+};
+
+window.deletePurchase2=async function(fbKey){
+  if(!fbKey)return;
+  await fbRemove('pos/purchases/'+fbKey);
+  window.purchases=window.purchases.filter(x=>x.fbKey!==fbKey);
+  renderBuyTab();showToast('✓ سڕینەوە');
+};
+// keep old name working too
+window.deletePurchase=window.deletePurchase2;
+window.filterBuyByDate=function(){renderBuyTab();};
+
+window.exportBuyCSV=function(){
+  const exRate=getExRate();
+  const rows=[['باڕکۆد','ناو','کارتون','دانە','فرۆش جملە','فرۆش مفرد','قفل','کڕین IQD','کڕین $','ئیکسپایر','کومپانیا','%']];
+  window.purchases.forEach(p=>rows.push([
+    p.bc||'',p.name||'',p.cartons||0,p.pcs||0,
+    p.sellWhole||0,p.sellRetail||0,p.sellQfl||0,
+    p.buyDinar||0,((p.buyDinar||0)/exRate).toFixed(2),
+    p.exp||'',p.company||'',p.barMtast||0
+  ]));
+  const csv=rows.map(r=>r.join(',')).join('\n');
+  const a=document.createElement('a');
+  a.href='data:text/csv;charset=utf-8,\uFEFF'+encodeURIComponent(csv);
+  a.download='purchases_'+todayStr+'.csv';a.click();
+};
+
+// ── EXPIRY ──
+window.expDaysLeft=d=>{const now=new Date();now.setHours(0,0,0,0);const exp=new Date(d);exp.setHours(0,0,0,0);return Math.round((exp-now)/864e5);};
+window.expStatus=d=>{const dl=expDaysLeft(d);if(dl<0)return'expired';if(dl<=3)return'soon';if(dl<=7)return'warning';return'ok';};
+window.expLabel=d=>{const dl=expDaysLeft(d);if(dl<0)return`ئیکسپایربوو ${Math.abs(dl)} ڕۆژ پێش`;if(dl===0)return'ئەمرۆ!';if(dl===1)return'سبەی';return`${dl} ڕۆژ ماوەتەوە`;};
+window.expBadge=d=>{const s=expStatus(d);const icons={expired:'💀',soon:'🔴',warning:'🟡',ok:'🟢'};return`<span class="ebadge ${s}">${icons[s]} ${expLabel(d)}</span>`;};
+function expCounts(){const c={expired:0,soon:0,warning:0,ok:0};window.expItems.forEach(i=>c[expStatus(i.exp)]++);return c;}
+window.updateExpBadges=function(){
+  const c=expCounts();const alert=c.expired+c.soon;
+  const btn=document.getElementById('exp-topbtn');
+  const badge=document.getElementById('exp-topbtn-badge');
+  const side=document.getElementById('side-exp-badge');
+  if(alert>0){badge.textContent=alert;badge.style.display='flex';btn.style.background='rgba(220,38,38,0.2)';side.textContent=alert;side.style.display='inline';}
+  else{badge.style.display='none';btn.style.background='';side.style.display='none';}
+};
+window.addExpItem=async function(){
+  const name=document.getElementById('ef-name').value.trim();
+  const cat=document.getElementById('ef-cat').value;
+  const qty=parseInt(document.getElementById('ef-qty').value)||1;
+  const exp=document.getElementById('ef-exp').value;
+  if(!name||!exp){showToast('ناو و بەروار داواکراوە!','error');return;}
+  await fbPush('pos/expItems',{name,cat,qty,exp,added:new Date().toISOString()});
+  document.getElementById('ef-name').value='';document.getElementById('ef-qty').value='1';
+  showToast('✓ کاڵا زیادکرا');openModal('ئیکسپایری');
+};
+window.removeExpItem=async function(fbKey){
+  await fbRemove('pos/expItems/'+fbKey);
+  window.expItems=window.expItems.filter(x=>x.fbKey!==fbKey);
+  updateExpBadges();openModal('ئیکسپایری');
+};
+window.setExpFilter=function(f,el){
+  window.expFilter=f;document.querySelectorAll('.ef-tab').forEach(t=>t.classList.remove('active'));el.classList.add('active');renderExpTable();
+};
+function renderExpTable(){
+  const sorted=[...window.expItems].sort((a,b)=>new Date(a.exp)-new Date(b.exp));
+  const filtered=window.expFilter==='all'?sorted:sorted.filter(i=>expStatus(i.exp)===window.expFilter);
+  const tbody=document.getElementById('exp-tbody');if(!tbody)return;
+  if(!filtered.length){tbody.innerHTML=`<tr><td colspan="7" style="text-align:center;padding:20px;color:var(--muted);">هیچ کاڵایەک نییە</td></tr>`;return;}
+  tbody.innerHTML=filtered.map((item,i)=>`<tr>
+    <td style="color:var(--muted);font-size:10px;">${i+1}</td><td style="font-weight:700;">${item.name}</td>
+    <td style="font-size:11px;color:var(--muted);">${item.cat}</td><td style="text-align:center;font-weight:700;">${item.qty}</td>
+    <td style="font-size:11px;direction:ltr;color:var(--muted);">${item.exp}</td>
+    <td>${expBadge(item.exp)}</td>
+    <td><button class="exp-del" onclick="removeExpItem('${item.fbKey}')">✕</button></td>
+  </tr>`).join('');
+}
+window.renderExpTable=renderExpTable;
+function getAlarmTimes(){try{const t=localStorage.getItem('exp_alarm_times');if(t)return JSON.parse(t);}catch(e){}return['08:00','13:00','18:00'];}
+window.getAlarmTimes=getAlarmTimes;
+function updateAlarmSlotStatuses(){
+  const now=new Date();const hm=`${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+  const times=getAlarmTimes();
+  [0,1,2].forEach(i=>{
+    const slot=document.getElementById('eal-slot-'+i);const stat=document.getElementById('eal-stat-'+i);if(!slot||!stat)return;
+    if(window.alarmFiredToday[i]){slot.className='alarm-slot fired';stat.className='alarm-slot-status done';stat.textContent='لێدرا ✓';}
+    else if(times[i]>hm){slot.className='alarm-slot';stat.className='alarm-slot-status';stat.textContent='دواتر: '+times[i];}
+    else{slot.className='alarm-slot';stat.className='alarm-slot-status';stat.textContent='تێپەڕی';}
+  });
+}
+function playBell(){
+  try{const ctx=new(window.AudioContext||window.webkitAudioContext)();let delay=0;
+    for(let r=0;r<3;r++){[880,1100,880].forEach((f,j)=>{const o=ctx.createOscillator(),g=ctx.createGain();o.connect(g);g.connect(ctx.destination);o.frequency.value=f;o.type='sine';const t=ctx.currentTime+delay+j*0.18;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(0.3,t+0.06);g.gain.exponentialRampToValueAtTime(0.001,t+0.55);o.start(t);o.stop(t+0.6);});delay+=1.1;}}catch(e){}
+}
+window.checkAlarms=function(){
+  if(!window.alarmEnabled)return;const now=new Date();
+  if(window.snoozeUntil&&now<window.snoozeUntil)return;
+  const hm=`${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+  const times=getAlarmTimes();
+  [0,1,2].forEach(i=>{if(!window.alarmFiredToday[i]&&hm===times[i]){window.alarmFiredToday[i]=true;window._fb.saveSettings();triggerAlarm(i+1,times[i]);}});
+  updateAlarmSlotStatuses();
+};
+window.triggerAlarm=async function(slotNum,time){
+  const problematic=window.expItems.filter(i=>expStatus(i.exp)!=='ok');if(!problematic.length)return;
+  playBell();
+  const entry={time:new Date().toLocaleTimeString('ku'),msg:`زەنگی ${slotNum}ەم — ${problematic.length} کاڵا`};
+  window.alarmLog.unshift(entry);await window._fb.saveSettings();
+  document.getElementById('afo-label').textContent=`زەنگی ${slotNum}ەم (${time}) — ${problematic.length} کاڵا`;
+  const icons={expired:'💀',soon:'🔴',warning:'🟡'};
+  document.getElementById('afo-body').innerHTML=problematic.map(i=>{const s=expStatus(i.exp);return`<div class="alarm-fire-row ${s}"><div><div class="alarm-fire-row-name">${icons[s]||'⚠'} ${i.name}</div><div class="alarm-fire-row-sub">${i.cat} — ${expLabel(i.exp)}</div></div>${expBadge(i.exp)}</div>`;}).join('');
+  document.getElementById('alarm-fire-overlay').classList.add('open');
+  if(Notification&&Notification.permission==='granted')new Notification('⚠ ئاگەهداری ئیکسپایری',{body:`${problematic.length} کاڵا`,tag:'exp-alarm'});
+};
+window.closeAlarmFire=()=>document.getElementById('alarm-fire-overlay').classList.remove('open');
+window.snoozeAlarm=async function(){
+  window.snoozeUntil=new Date(Date.now()+10*60*1000);closeAlarmFire();
+  window.alarmLog.unshift({time:new Date().toLocaleTimeString('ku'),msg:'١٠ خولەک دواخرا'});
+  await window._fb.saveSettings();showToast('⏰ ١٠ خولەک دواخرا','warn');
+};
+
+// ── BARCODE SCANNER ──
+let bcBuf='',bcTimer=null;
+document.addEventListener('keydown',e=>{
+  // F3 = عرض / Toggle receipt
+  if(e.key==='F3'){e.preventDefault();toggleReceipt();showToast('🧾 F3 — عرض','warn');return;}
+  // F8 = زیادکردنی کریارەکی نوێ (وەک "+ کریارەکی زیاد")
+  if(e.key==='F8'){e.preventDefault();addCustomerTab();return;}
+  // Allow typing in inputs — but still catch function keys
+  if(document.activeElement.tagName==='INPUT'){
+    if(e.key==='F6'){e.preventDefault();doPrint();}
+    if(e.key==='F10'){e.preventDefault();clearAll();}
+    if(e.key==='F5'){e.preventDefault();holdSale();}
+    if(e.key==='Escape'){
+      hideSearchDropdown();
+      hideCustSuggest();
+      document.activeElement.blur();
+      closeModal();closeAlarmFire();
+    }
+    return;
+  }
+  if(e.key==='Enter'){if(bcBuf.length>2){const p=window.products.find(x=>x.bc===bcBuf);if(p)addItemById(p.id);else showToast('باڕکۆد: '+bcBuf,'error');}bcBuf='';clearTimeout(bcTimer);}
+  else if(e.key.length===1){bcBuf+=e.key;clearTimeout(bcTimer);bcTimer=setTimeout(()=>bcBuf='',500);}
+  if(e.key==='F6'){e.preventDefault();doPrint();}
+  if(e.key==='F10'){e.preventDefault();clearAll();}
+  if(e.key==='F5'){e.preventDefault();holdSale();}
+  if(e.key==='Escape'){closeModal();closeAlarmFire();}
+});
+
+// ── MODAL ──
+window.openModal=function(title){
+  document.getElementById('modal-title').textContent=title;
+  const body=document.getElementById('modal-body');const foot=document.getElementById('modal-foot');
+  body.innerHTML='';foot.innerHTML='';
+  const cancel=`<button class="m-btn cancel" onclick="closeModal()">داخستن</button>`;
+
+  if(title==='ئیکسپایری'){
+    const c=expCounts();const times=getAlarmTimes();const total=window.expItems.length;
+    body.innerHTML=`
+      <div class="exp-mini-stats">
+        <div class="ems-card expired"><div class="ems-num red">${c.expired}</div><div class="ems-lbl">ئیکسپایربوو</div></div>
+        <div class="ems-card soon"><div class="ems-num orange">${c.soon}</div><div class="ems-lbl">لە ٣ ڕۆژدا</div></div>
+        <div class="ems-card warning"><div class="ems-num amber">${c.warning}</div><div class="ems-lbl">لە ٧ ڕۆژدا</div></div>
+        <div class="ems-card ok"><div class="ems-num green">${c.ok}</div><div class="ems-lbl">باشن</div></div>
+      </div>
+      <div style="font-size:13px;font-weight:800;margin-bottom:10px;padding-bottom:7px;border-bottom:2px solid var(--border);">🔔 کاتەکانی زەنگ — ڕۆژانە ٣ جار</div>
+      <div class="alarm-slots-row">
+        <div class="alarm-slot" id="eal-slot-0"><div class="alarm-slot-label">🌅 زەنگی یەکەم</div><div class="alarm-slot-time"><input type="time" id="eal-0" value="${times[0]}" onchange="localStorage.setItem('exp_alarm_times',JSON.stringify([this.value,document.getElementById('eal-1').value,document.getElementById('eal-2').value]));window._fb.saveSettings()"></div><div class="alarm-slot-status" id="eal-stat-0">چاوەروانە</div></div>
+        <div class="alarm-slot" id="eal-slot-1"><div class="alarm-slot-label">☀️ زەنگی دووەم</div><div class="alarm-slot-time"><input type="time" id="eal-1" value="${times[1]}" onchange="localStorage.setItem('exp_alarm_times',JSON.stringify([document.getElementById('eal-0').value,this.value,document.getElementById('eal-2').value]));window._fb.saveSettings()"></div><div class="alarm-slot-status" id="eal-stat-1">چاوەروانە</div></div>
+        <div class="alarm-slot" id="eal-slot-2"><div class="alarm-slot-label">🌙 زەنگی سێیەم</div><div class="alarm-slot-time"><input type="time" id="eal-2" value="${times[2]}" onchange="localStorage.setItem('exp_alarm_times',JSON.stringify([document.getElementById('eal-0').value,document.getElementById('eal-1').value,this.value]));window._fb.saveSettings()"></div><div class="alarm-slot-status" id="eal-stat-2">چاوەروانە</div></div>
+      </div>
+      <div class="alarm-ctrl-row">
+        <div class="toggle-ctrl">
+          <label class="toggle-sw"><input type="checkbox" id="eal-enabled" ${window.alarmEnabled?'checked':''} onchange="window.alarmEnabled=this.checked;window._fb.saveSettings();showToast(window.alarmEnabled?'✓ زەنگ چالاکبوو':'زەنگ ناچالاکبوو')"><div class="toggle-track"></div></label>
+          <span class="toggle-lbl">زەنگی ئاگەهداری چالاک بکە</span>
+        </div>
+        <button class="perm-btn" onclick="Notification&&Notification.requestPermission().then(r=>showToast(r==='granted'?'✓ مۆڵەت وەرگیرا':'مۆڵەت نەدرا'))">🔔 مۆڵەتی براوزەر</button>
+      </div>
+      <div style="font-size:13px;font-weight:800;margin-bottom:10px;padding-bottom:7px;border-bottom:2px solid var(--border);">➕ زیادکردنی کاڵا</div>
+      <div class="exp-add-row">
+        <div class="fg"><label>ناوی کاڵا</label><input id="ef-name" placeholder="ناو..." onkeydown="if(event.key==='Enter')addExpItem()"></div>
+        <div class="fg"><label>کاتیگۆری</label><select id="ef-cat"><option>مریشک</option><option>ملاک</option><option>سبی</option><option>دهن</option><option>ئارێ</option><option>برنج</option><option>تاف</option><option>کولالتر</option><option>تر</option></select></div>
+        <div class="fg"><label>بەروار</label><input id="ef-exp" type="date" min="${todayStr}"></div>
+        <div class="fg"><label>ژمارە</label><input id="ef-qty" type="number" value="1" min="1"></div>
+        <div class="fg"><label>&nbsp;</label><button class="exp-add-btn" onclick="addExpItem()">➕</button></div>
+      </div>
+      <div class="exp-filters">
+        <button class="ef-tab ${window.expFilter==='all'?'active':''}" onclick="setExpFilter('all',this)">هەمووی (${total})</button>
+        <button class="ef-tab ${window.expFilter==='expired'?'active':''}" onclick="setExpFilter('expired',this)" style="color:#dc2626;">ئیکسپایربوو (${c.expired})</button>
+        <button class="ef-tab ${window.expFilter==='soon'?'active':''}" onclick="setExpFilter('soon',this)" style="color:#ea580c;">٣ ڕۆژ (${c.soon})</button>
+        <button class="ef-tab ${window.expFilter==='warning'?'active':''}" onclick="setExpFilter('warning',this)" style="color:#d97706;">٧ ڕۆژ (${c.warning})</button>
+        <button class="ef-tab ${window.expFilter==='ok'?'active':''}" onclick="setExpFilter('ok',this)" style="color:#16a34a;">باشن (${c.ok})</button>
+      </div>
+      <table class="exp-table"><thead><tr><th>#</th><th>کاڵا</th><th>کات</th><th>ژمارە</th><th>بەروار</th><th>باری کات</th><th>سڕینەوە</th></tr></thead><tbody id="exp-tbody"></tbody></table>
+      <div style="margin-top:10px;border-top:1px solid var(--border);padding-top:8px;">
+        <div style="font-size:10px;color:var(--muted);font-weight:700;margin-bottom:5px;">📋 مێژووی زەنگ</div>
+        ${window.alarmLog.slice(0,6).map(l=>`<div style="display:flex;gap:8px;padding:4px 7px;background:#f8fafc;border-radius:6px;margin-bottom:3px;font-size:11px;"><span>🔔</span><span style="color:var(--blue2);font-weight:700;direction:ltr;">${l.time}</span><span style="color:var(--muted);">${l.msg}</span></div>`).join('')||'<div style="text-align:center;padding:8px;color:var(--muted);font-size:11px;">هێشتا زەنگێک نەلێدراوە</div>'}
+      </div>`;
+    foot.innerHTML=`<button class="m-btn save" onclick="triggerAlarm(0,'تاقیکردنەوە')">🔔 تاقیکردنەوە</button>${cancel}`;
+    setTimeout(()=>{renderExpTable();updateAlarmSlotStatuses();},10);
+
+  }else if(title==='پرینتی هەمووی'){
+    const exRate=getExRate();
+    const activeOnes=window.customers_tabs.filter(t=>t.cart.length>0);
+    body.innerHTML=`
+      <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:10px 14px;margin-bottom:12px;display:flex;align-items:center;gap:10px;">
+        <span style="font-size:18px;">🖨</span>
+        <span style="font-size:13px;font-weight:800;color:var(--blue2);">چاپکردنی پسیلەی هەمووی کریاران —</span>
+        <span style="font-size:13px;font-weight:700;color:var(--muted);">${activeOnes.length} کریار، پسیلەیەکی جوداکراو بۆ هەر کریارێک</span>
+      </div>
+      ${activeOnes.length?`<table class="mtable"><thead><tr><th>کریار</th><th>ژمارەی کاڵا</th><th>کۆ IQD</th><th>کۆ $</th><th>چاپ</th></tr></thead><tbody>
+      ${activeOnes.map(t=>{
+        const sell=t.cart.reduce((s,i)=>s+i.total,0);
+        const final=Math.max(0,sell-t.disc);
+        return`<tr>
+          <td style="font-weight:700;">${t.name}</td>
+          <td>${t.cart.reduce((s,i)=>s+i.qty,0)}</td>
+          <td style="color:#16a34a;font-weight:700;">${final.toLocaleString()}</td>
+          <td style="color:#3b82f6;">${(final/exRate).toFixed(3)}</td>
+          <td><button onclick="buildAndPrintReceiptForTab(${t.id})" style="background:#eff6ff;color:var(--blue2);border:1px solid #bfdbfe;border-radius:5px;padding:3px 9px;cursor:pointer;font-size:11px;font-weight:700;">🖨 چاپ</button></td>
+        </tr>`;
+      }).join('')}
+      </tbody></table>`:'<div class="empty-inv" style="padding:20px;"><div class="icon">🛒</div><div>هیچ کریارێک کاڵای نییە</div></div>'}
+    `;
+    foot.innerHTML=`
+      <button class="m-btn save" onclick="printAllTabs()">🖨 چاپی هەمووی</button>
+      ${cancel}`;
+
+  }else if(title==='زیادکردنی کڕین'){
+    body.innerHTML=`
+      <div class="form-grid">
+        <div class="form-group"><label>ناوی کاڵا</label><input id="bp-name" placeholder="ناوی کاڵا..."></div>
+        <div class="form-group"><label>باڕکۆد</label><input id="bp-bc" placeholder="باڕکۆد..."></div>
+      </div>
+      <div class="form-grid3">
+        <div class="form-group"><label>ژمارەی کارتون</label><input id="bp-cartons" type="number" placeholder="0" value="0"></div>
+        <div class="form-group"><label>قطعە لە کارتون</label><input id="bp-pcs" type="number" placeholder="0" value="0"></div>
+        <div class="form-group"><label>نرخ کارتون (IQD)</label><input id="bp-carton-price" type="number" placeholder="0"></div>
+      </div>
+      <div class="form-grid3">
+        <div class="form-group"><label>فرۆش جملە (IQD)</label><input id="bp-sell-whole" type="number" placeholder="0"></div>
+        <div class="form-group"><label>فرۆش مفرد (IQD)</label><input id="bp-sell-retail" type="number" placeholder="0"></div>
+        <div class="form-group"><label>کڕین بدینار (IQD)</label><input id="bp-buy-dinar" type="number" placeholder="0"></div>
+      </div>
+      <div class="form-grid">
+        <div class="form-group"><label>بارمتاست %</label><input id="bp-barmtast" type="number" placeholder="0" value="0"></div>
+        <div class="form-group"><label>کاتیگۆری</label><select id="bp-cat">${['برنج','دهن','مریشک','ئارێ','سبی','ملاک','تاف','کولالتر','تر'].map(c=>`<option>${c}</option>`).join('')}</select></div>
+      </div>`;
+    foot.innerHTML=`<button class="m-btn save" onclick="savePurchase()">تۆمارکردن</button>${cancel}`;
+
+  }else if(title==='ژێرنا قائیمی'){
+    const exRate=getExRate();
+    const totalDinar=window.purchases.reduce((s,p)=>s+(p.buyDinar||0),0);
+    body.innerHTML=`
+      <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:12px;margin-bottom:12px;">
+        <div style="font-size:12px;font-weight:700;color:#15803d;margin-bottom:8px;">💱 کۆی گشتی کڕین — Ex: ${exRate.toLocaleString()} IQD/$</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;font-size:12px;">
+          <div><div style="font-size:10px;color:var(--muted);">کۆز بی دینار</div><div style="font-weight:800;color:var(--blue2);">${totalDinar.toLocaleString()} IQD</div></div>
+          <div><div style="font-size:10px;color:var(--muted);">کۆز بی دۆلار</div><div style="font-weight:800;color:#16a34a;">${(totalDinar/exRate).toFixed(2)} $</div></div>
+          <div><div style="font-size:10px;color:var(--muted);">ژمارەی کارتون</div><div style="font-weight:800;color:var(--blue2);">${window.purchases.reduce((s,p)=>s+(p.cartons||0),0)}</div></div>
+        </div>
+      </div>
+      <table class="mtable"><thead><tr><th>ناو</th><th>کارتون</th><th>کڕین IQD</th><th>کۆز دینار</th><th>کۆز دۆلار</th></tr></thead><tbody>
+      ${window.purchases.map(p=>{const total=(p.buyDinar||0)*(p.cartons||1);return`<tr><td>${p.name||''}</td><td>${p.cartons||0}</td><td>${(p.buyDinar||0).toLocaleString()}</td><td style="font-weight:700;">${total.toLocaleString()}</td><td style="color:#16a34a;font-weight:700;">${(total/exRate).toFixed(3)}</td></tr>`;}).join('')}
+      ${!window.purchases.length?'<tr><td colspan="5" style="text-align:center;color:var(--muted);">هیچ کڕینێک نییە</td></tr>':''}
+      </tbody></table>`;
+    foot.innerHTML=`<button class="m-btn save" onclick="window.print()">🖨 چاپکردن</button>${cancel}`;
+
+  }else if(title==='گۆڕینی بۆ دۆلار'){
+    const exRate=getExRate();const cart=getActiveCart();
+    const disc=getActivedisc();const sell=cart.reduce((s,i)=>s+i.total,0);
+    const final=Math.max(0,sell-disc);
+    body.innerHTML=`
+      <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:12px;margin-bottom:12px;">
+        <div style="font-size:12px;font-weight:700;color:#15803d;margin-bottom:8px;">💱 گۆرینی نرخ — ڕاتەی: ${exRate.toLocaleString()} IQD بۆ $1</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;font-size:12px;">
+          <div><div style="font-size:10px;color:var(--muted);">کۆز بی دینار IQD</div><div style="font-weight:800;font-size:22px;color:var(--blue2);">${final.toLocaleString()}</div></div>
+          <div><div style="font-size:10px;color:var(--muted);">کۆز بی دۆلار $</div><div style="font-weight:800;font-size:22px;color:#16a34a;">${(final/exRate).toFixed(3)}</div></div>
+          <div><div style="font-size:10px;color:var(--muted);">نرخی دۆلار</div><div style="font-weight:800;color:var(--blue2);">${exRate.toLocaleString()} IQD</div></div>
+        </div>
+      </div>
+      <table class="mtable"><thead><tr><th>کاڵا</th><th>کۆ IQD</th><th>کۆ $</th></tr></thead><tbody>
+      ${cart.map(i=>`<tr><td>${i.name}</td><td>${i.total.toLocaleString()}</td><td style="color:#16a34a;font-weight:700;">${(i.total/exRate).toFixed(3)}</td></tr>`).join('')}
+      ${!cart.length?'<tr><td colspan="3" style="text-align:center;color:var(--muted);">سەبەتە خاوەنییە</td></tr>':''}
+      </tbody></table>`;
+    foot.innerHTML=cancel;
+
+  }else if(title==='فروتنا ماددهی'){
+    const td=window.salesHistory.filter(s=>s.date&&s.date.startsWith(new Date().toISOString().slice(0,10)));
+    const exRate=getExRate();
+    body.innerHTML=`
+      <div class="rcard-grid">
+        <div class="rcard"><div class="rc-label">فرۆشتنی ئەمرۆ IQD</div><div class="rc-val green">${td.reduce((s,x)=>s+x.final,0).toLocaleString()}</div></div>
+        <div class="rcard"><div class="rc-label">فرۆشتنی ئەمرۆ $</div><div class="rc-val blue">${(td.reduce((s,x)=>s+x.final,0)/exRate).toFixed(2)}</div></div>
+        <div class="rcard"><div class="rc-label">مامەڵە</div><div class="rc-val blue">${td.length}</div></div>
+        <div class="rcard"><div class="rc-label">سوودی ئەمرۆ</div><div class="rc-val green">${td.reduce((s,x)=>s+x.profit,0).toLocaleString()}</div></div>
+      </div>
+      <table class="mtable"><thead><tr><th>فاتورە</th><th>کریار</th><th>بەروار</th><th>کۆ IQD</th><th>جۆر</th></tr></thead><tbody>
+      ${window.salesHistory.slice(0,15).map(s=>`<tr>
+        <td style="direction:ltr;font-weight:700;color:var(--blue2);">${String(s.invNum||'').padStart(6,'0')}</td>
+        <td style="font-size:10px;">${s.customer||'—'}</td>
+        <td style="font-size:10px;direction:ltr;">${s.date?new Date(s.date).toLocaleDateString('ku'):''}</td>
+        <td style="color:#16a34a;font-weight:700;">${(s.final||0).toLocaleString()}</td>
+        <td><span class="badge ${s.method==='cash'?'green':s.method==='card'?'blue':'orange'}">${s.method==='cash'?'نقد':s.method==='card'?'کارت':'قەرز'}</span></td>
+      </tr>`).join('')}
+      ${!window.salesHistory.length?'<tr><td colspan="5" style="text-align:center;color:#94a3b8;padding:20px;">هیچ مامەڵەیەک نییە</td></tr>':''}
+      </tbody></table>`;
+    foot.innerHTML=cancel;
+
+  }else if(title==='هەژمارکردن'){
+    const cart=getActiveCart();
+    const disc=getActivedisc();
+    const sell=cart.reduce((s,i)=>s+i.total,0);const buy=cart.reduce((s,i)=>s+i.buy*i.qty,0);
+    const exRate=getExRate();const final=Math.max(0,sell-disc);
+    body.innerHTML=`
+      <div class="rcard-grid">
+        <div class="rcard"><div class="rc-label">کۆی فرۆشتن IQD</div><div class="rc-val blue">${sell.toLocaleString()}</div></div>
+        <div class="rcard"><div class="rc-label">داشکاندن</div><div class="rc-val red">${disc.toLocaleString()}</div></div>
+        <div class="rcard"><div class="rc-label">دەبێت بدرێت IQD</div><div class="rc-val green">${final.toLocaleString()}</div></div>
+        <div class="rcard"><div class="rc-label">دەبێت بدرێت $</div><div class="rc-val blue">${(final/exRate).toFixed(3)}</div></div>
+      </div>
+      <table class="mtable"><thead><tr><th>کاڵا</th><th>ژمارە</th><th>نرخ IQD</th><th>کۆ IQD</th><th>کۆ $</th></tr></thead><tbody>
+      ${cart.map(i=>`<tr><td>${i.name}</td><td>${i.qty}</td><td>${i.price.toLocaleString()}</td><td style="font-weight:700;">${i.total.toLocaleString()}</td><td style="color:#16a34a;">${(i.total/exRate).toFixed(3)}</td></tr>`).join('')}
+      </tbody></table>`;
+    foot.innerHTML=`<button class="m-btn save" onclick="doSell();closeModal()">✓ فرۆشتن</button>${cancel}`;
+
+  }else if(title==='نیشاندانا زانیاریان'){
+    const ec=expCounts();const exRate=getExRate();
+    const totalSell=window.salesHistory.reduce((s,x)=>s+x.final,0);
+    body.innerHTML=`
+      <div class="rcard-grid">
+        <div class="rcard"><div class="rc-label">کۆی فرۆشتن IQD</div><div class="rc-val green">${totalSell.toLocaleString()}</div></div>
+        <div class="rcard"><div class="rc-label">کۆی فرۆشتن $</div><div class="rc-val blue">${(totalSell/exRate).toFixed(2)}</div></div>
+        <div class="rcard"><div class="rc-label">کۆی سوود</div><div class="rc-val green">${window.salesHistory.reduce((s,x)=>s+x.profit,0).toLocaleString()}</div></div>
+        <div class="rcard"><div class="rc-label">کۆی خەرجی</div><div class="rc-val red">${window.expenses.reduce((s,e)=>s+e.amount,0).toLocaleString()}</div></div>
+        <div class="rcard"><div class="rc-label">قەرزی کریار</div><div class="rc-val red">${window.customers.reduce((s,c)=>s+(c.debt||0),0).toLocaleString()}</div></div>
+        <div class="rcard"><div class="rc-label">مامەڵەی گشتی</div><div class="rc-val blue">${window.salesHistory.length}</div></div>
+        <div class="rcard"><div class="rc-label">ئیکسپایربوو</div><div class="rc-val red">${ec.expired}</div></div>
+        <div class="rcard"><div class="rc-label">نزیکی ئیکسپایر</div><div class="rc-val amber">${ec.soon+ec.warning}</div></div>
+      </div>`;
+    foot.innerHTML=cancel;
+
+  }else if(title==='زیدەکرنا کومپانیەکا'){
+    body.innerHTML=`<div class="form-group"><label>ناوی کومپانیا</label><input id="c-name" placeholder="ناوی کومپانیا..."></div><div class="form-grid"><div class="form-group"><label>تەلەفۆن</label><input id="c-phone" placeholder="07..."></div><div class="form-group"><label>قەرز (IQD)</label><input id="c-debt" type="number" value="0"></div></div><div class="form-group"><label>ناونیشان</label><input id="c-addr" placeholder="شار..."></div>`;
+    foot.innerHTML=`<button class="m-btn save" onclick="saveCompany()">تۆمارکردن</button>${cancel}`;
+  }else if(title==='لیستی کومپانیا'){
+    body.innerHTML=`<table class="mtable"><thead><tr><th>#</th><th>ناو</th><th>تەلەفۆن</th><th>قەرز</th><th>کردار</th></tr></thead><tbody>
+    ${window.companies.map((c,i)=>`<tr><td>${i+1}</td><td>${c.name}</td><td style="direction:ltr;">${c.phone||''}</td><td style="color:${(c.debt||0)>0?'#dc2626':'#16a34a'};font-weight:700;">${(c.debt||0).toLocaleString()}</td><td><button onclick="deleteCompany('${c.fbKey}')" style="background:#fee2e2;color:#dc2626;border:1px solid #fecaca;border-radius:5px;padding:2px 7px;cursor:pointer;font-size:10px;font-weight:700;">✕</button></td></tr>`).join('')}
+    </tbody></table>`;foot.innerHTML=cancel;
+  }else if(title==='زیدەکرنا کریارەکی'){
+    body.innerHTML=`<div class="form-group"><label>ناوی کریار</label><input id="cu-name" placeholder="ناوی کریار..."></div><div class="form-grid"><div class="form-group"><label>تەلەفۆن</label><input id="cu-phone" placeholder="07..."></div><div class="form-group"><label>قەرز (IQD)</label><input id="cu-debt" type="number" value="0"></div></div>`;
+    foot.innerHTML=`<button class="m-btn save" onclick="saveCustomer()">تۆمارکردن</button>${cancel}`;
+  }else if(title==='لیستی کریار'||title==='کریار'){
+    body.innerHTML=`<table class="mtable"><thead><tr><th>#</th><th>ناو</th><th>تەلەفۆن</th><th>قەرز</th><th>کردار</th></tr></thead><tbody>
+    ${window.customers.map((c,i)=>`<tr><td>${i+1}</td><td>${c.name}</td><td style="direction:ltr;">${c.phone||''}</td><td><span class="badge ${(c.debt||0)>0?'red':'green'}">${(c.debt||0).toLocaleString()}</span></td><td><button onclick="deleteCustomer('${c.fbKey}')" style="background:#fee2e2;color:#dc2626;border:1px solid #fecaca;border-radius:5px;padding:2px 7px;cursor:pointer;font-size:10px;font-weight:700;">✕</button></td></tr>`).join('')}
+    </tbody></table>`;foot.innerHTML=`<button class="m-btn save" onclick="openModal('زیدەکرنا کریارەکی')">+ زیادکردن</button>${cancel}`;
+  }else if(title==='داخل کردنا خەرجیا'){
+    body.innerHTML=`<div class="form-group"><label>ناوی خەرجی</label><input id="ex-desc" placeholder="کرێی دوکان..."></div><div class="form-grid"><div class="form-group"><label>بڕی پارە IQD</label><input id="ex-amount" type="number" placeholder="0"></div><div class="form-group"><label>بەروار</label><input id="ex-date" type="date" value="${todayStr}"></div></div><table class="mtable"><thead><tr><th>ناو</th><th>بڕ</th><th>بەروار</th></tr></thead><tbody>${window.expenses.map(e=>`<tr><td>${e.desc}</td><td style="font-weight:700;">${e.amount.toLocaleString()}</td><td>${e.date}</td></tr>`).join('')}</tbody></table>`;
+    foot.innerHTML=`<button class="m-btn save" onclick="saveExpense()">تۆمارکردن</button>${cancel}`;
+  }else if(title==='ماددێت'){
+    body.innerHTML=`
+      <div class="form-grid">
+        <div class="form-group"><label>ناوی کاڵا</label><input id="i-name" placeholder="ناو..."></div>
+        <div class="form-group"><label>باڕکۆد</label><input id="i-bc" placeholder="باڕکۆد..."></div>
+        <div class="form-group"><label>نرخی کڕین IQD</label><input id="i-buy" type="number" placeholder="0"></div>
+        <div class="form-group"><label>نرخی فرۆشتن IQD</label><input id="i-sell" type="number" placeholder="0"></div>
+        <div class="form-group"><label>یەکە</label><input id="i-unit" placeholder="دانە / بستە..."></div>
+        <div class="form-group"><label>کاتیگۆری</label><select id="i-cat">${['تاف','ئارێ','مریشک','سبی','ملاک','دهن','کولالتر','برنج'].map(c=>`<option>${c}</option>`).join('')}</select></div>
+        <div class="form-group"><label>📅 بەرواری ئیکسپایر <span style="color:#dc2626;font-size:9px;">(ئەگەر هەبێت)</span></label><input id="i-exp" type="date" style="color:var(--text);"></div>
+        <div class="form-group"><label>ژمارەی مەواد <span style="color:#dc2626;font-size:9px;">(بۆ ئیکسپایر)</span></label><input id="i-qty" type="number" placeholder="1" value="1" min="1"></div>
+      </div>
+      <div style="background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:11px;color:#92400e;">
+        ⚠ ئەگەر بەرواری ئیکسپایر بنووسیت، ئۆتۆماتیک دەچێتە لیستی ئیکسپایری
+      </div>
+      <table class="mtable"><thead><tr><th>باڕکۆد</th><th>کاڵا</th><th>کڕین</th><th>فرۆش</th><th>ئیکسپایر</th></tr></thead><tbody>
+      ${window.products.map(p=>{
+        const expItem=window.expItems.find(e=>e.name===p.name||e.name.includes(p.name));
+        return`<tr>
+          <td style="direction:ltr;font-size:10px;">${p.bc}</td>
+          <td>${p.name}</td>
+          <td>${p.buy.toLocaleString()}</td>
+          <td>${p.price.toLocaleString()}</td>
+          <td>${expItem?expBadge(expItem.exp):'<span style="color:#94a3b8;font-size:10px;">—</span>'}
+          </td>
+        </tr>`;
+      }).join('')}
+      </tbody></table>`;
+    foot.innerHTML=`<button class="m-btn save" onclick="saveItem()">زیادکردن</button>${cancel}`;
+  }else if(title==='گۆڕینی نرخ'){
+    body.innerHTML=`<table class="mtable"><thead><tr><th>کاڵا</th><th>کڕین</th><th>فرۆش</th><th>گۆڕین</th></tr></thead><tbody>${window.products.map(p=>`<tr><td>${p.name}</td><td><input type="number" value="${p.buy}" id="b-${p.id}" style="width:80px;border:1px solid #e2e8f0;border-radius:5px;padding:3px 5px;font-size:11px;"></td><td><input type="number" value="${p.price}" id="s-${p.id}" style="width:80px;border:1px solid #e2e8f0;border-radius:5px;padding:3px 5px;font-size:11px;"></td><td><button onclick="updatePrice('${p.fbKey||p.id}')" style="background:#dcfce7;color:#15803d;border:1px solid #86efac;border-radius:5px;padding:3px 9px;cursor:pointer;font-size:11px;font-weight:700;">✓</button></td></tr>`).join('')}</tbody></table>`;
+    foot.innerHTML=cancel;
+  }else if(title==='قسط'){
+    body.innerHTML=`<div class="form-group"><label>ناوی کریار</label><input id="ins-cust" placeholder="ناوی کریار..."></div><div class="form-grid"><div class="form-group"><label>کۆی گشتی IQD</label><input id="ins-total" type="number" placeholder="0"></div><div class="form-group"><label>دراوەی پێشوو IQD</label><input id="ins-paid" type="number" placeholder="0"></div></div><table class="mtable"><thead><tr><th>کریار</th><th>گشتی</th><th>دراوە</th><th>ماوە</th></tr></thead><tbody>${window.installments.map(i=>`<tr><td>${i.customer}</td><td>${i.total.toLocaleString()}</td><td style="color:#16a34a;font-weight:700;">${i.paid.toLocaleString()}</td><td style="color:#dc2626;font-weight:700;">${(i.total-i.paid).toLocaleString()}</td></tr>`).join('')}</tbody></table>`;
+    foot.innerHTML=`<button class="m-btn save" onclick="saveInstallment()">تۆمارکردن</button>${cancel}`;
+  }else if(title==='فەرمانبەران'){
+    body.innerHTML=`<div class="form-grid"><div class="form-group"><label>ناو</label><input id="em-name" placeholder="ناوی فەرمانبەر..."></div><div class="form-group"><label>پۆست</label><input id="em-role" placeholder="کارمەند..."></div></div><div class="form-group"><label>مووچە IQD</label><input id="em-sal" type="number" placeholder="0"></div><table class="mtable"><thead><tr><th>ناو</th><th>پۆست</th><th>مووچە IQD</th></tr></thead><tbody>${window.employees.map(e=>`<tr><td>${e.name}</td><td>${e.role}</td><td>${e.salary.toLocaleString()}</td></tr>`).join('')}</tbody></table>`;
+    foot.innerHTML=`<button class="m-btn save" onclick="saveEmployee()">تۆمارکردن</button>${cancel}`;
+  }else if(title==='نرخنامە'){
+    const exRate=getExRate();
+    body.innerHTML=`<table class="mtable"><thead><tr><th>باڕکۆد</th><th>کاڵا</th><th>نرخ IQD</th><th>نرخ $</th><th>یەکە</th></tr></thead><tbody>${window.products.map(p=>`<tr><td style="direction:ltr;font-size:10px;">${p.bc}</td><td>${p.name}</td><td style="font-weight:800;color:#1a4a8a;">${p.price.toLocaleString()}</td><td style="color:#16a34a;">${(p.price/exRate).toFixed(3)}</td><td>${p.unit}</td></tr>`).join('')}</tbody></table>`;
+    foot.innerHTML=`<button class="m-btn save" onclick="window.print()">🖨 چاپکردن</button>${cancel}`;
+  }
+
+  document.getElementById('overlay').classList.add('open');
+};
+window.closeModal=()=>document.getElementById('overlay').classList.remove('open');
+window.closeOverlay=e=>{if(e.target===document.getElementById('overlay'))closeModal();};
+
+// Print helpers for multi-customer
+window.buildAndPrintReceiptForTab=function(tabId){
+  const tab=window.customers_tabs.find(t=>t.id===tabId);
+  if(!tab)return;
+  const cart=tab.cart;if(!cart.length){showToast('کاڵای نییە!','warn');return;}
+  const sell=cart.reduce((s,i)=>s+i.total,0);
+  const final=Math.max(0,sell-tab.disc);
+  buildAndPrintReceipt({cart,disc:tab.disc,sell,final,exRate:getExRate(),invNum:window.currentInvNum,custName:tab.name});
+};
+window.printAllTabs=function(){
+  const activeOnes=window.customers_tabs.filter(t=>t.cart.length>0);
+  if(!activeOnes.length){showToast('هیچ کریارێک کاڵای نییە!','warn');return;}
+  activeOnes.forEach((tab,idx)=>{
+    setTimeout(()=>{
+      const cart=tab.cart;
+      const sell=cart.reduce((s,i)=>s+i.total,0);
+      const final=Math.max(0,sell-tab.disc);
+      buildAndPrintReceipt({cart,disc:tab.disc,sell,final,exRate:getExRate(),invNum:window.currentInvNum+idx,custName:tab.name});
+    },idx*800);
+  });
+  closeModal();
+};
+
+// ── CRUD ──
+window.savePurchase=async function(){
+  const name=document.getElementById('bp-name').value.trim();
+  if(!name){showToast('ناوی کاڵا داواکراوە!','error');return;}
+  const item={
+    name,bc:document.getElementById('bp-bc').value,
+    cartons:parseFloat(document.getElementById('bp-cartons').value)||0,
+    pcs:parseFloat(document.getElementById('bp-pcs').value)||0,
+    cartonPrice:parseFloat(document.getElementById('bp-carton-price').value)||0,
+    sellWhole:parseFloat(document.getElementById('bp-sell-whole').value)||0,
+    sellRetail:parseFloat(document.getElementById('bp-sell-retail').value)||0,
+    buyDinar:parseFloat(document.getElementById('bp-buy-dinar').value)||0,
+    barMtast:parseFloat(document.getElementById('bp-barmtast').value)||0,
+    cat:document.getElementById('bp-cat').value,
+    date:todayStr
+  };
+  await fbPush('pos/purchases',item);
+  window.purchases.push({...item,fbKey:'tmp'});
+  showToast('✓ کڕین تۆمارکرا');closeModal();renderBuyTab();
+};
+window.saveCompany=async function(){
+  const n=document.getElementById('c-name').value.trim();if(!n){showToast('ناوی کومپانیا داواکراوە!','error');return;}
+  await fbPush('pos/companies',{name:n,phone:document.getElementById('c-phone').value,address:document.getElementById('c-addr').value,debt:parseFloat(document.getElementById('c-debt').value)||0});
+  showToast('✓ کومپانیا تۆمارکرا');closeModal();
+};
+window.deleteCompany=async function(fbKey){await fbRemove('pos/companies/'+fbKey);window.companies=window.companies.filter(c=>c.fbKey!==fbKey);openModal('لیستی کومپانیا');};
+window.saveCustomer=async function(){
+  const n=document.getElementById('cu-name').value.trim();if(!n){showToast('ناوی کریار داواکراوە!','error');return;}
+  await fbPush('pos/customers',{name:n,phone:document.getElementById('cu-phone').value,debt:parseFloat(document.getElementById('cu-debt').value)||0});
+  showToast('✓ کریار تۆمارکرا');closeModal();
+};
+window.deleteCustomer=async function(fbKey){await fbRemove('pos/customers/'+fbKey);window.customers=window.customers.filter(c=>c.fbKey!==fbKey);openModal('لیستی کریار');};
+window.saveExpense=async function(){
+  const d=document.getElementById('ex-desc').value.trim();const a=parseFloat(document.getElementById('ex-amount').value)||0;
+  if(!d||!a){showToast('زانیاری تەواو بنووسە!','error');return;}
+  await fbPush('pos/expenses',{desc:d,amount:a,date:document.getElementById('ex-date').value});
+  showToast('✓ خەرجی تۆمارکرا');closeModal();
+};
+window.saveItem=async function(){
+  const n=document.getElementById('i-name').value.trim();
+  const bc=document.getElementById('i-bc').value.trim();
+  if(!n||!bc){showToast('ناو و باڕکۆد داواکراوە!','error');return;}
+  if(window.products.find(p=>p.bc===bc)){showToast('ئەم باڕکۆدە پێشتر هەیە!','error');return;}
+  const newId=Date.now();
+  const expDate=document.getElementById('i-exp').value;
+  const qty=parseInt(document.getElementById('i-qty').value)||1;
+  const cat=document.getElementById('i-cat').value;
+  const item={
+    id:newId,name:n,bc,
+    buy:parseFloat(document.getElementById('i-buy').value)||0,
+    price:parseFloat(document.getElementById('i-sell').value)||0,
+    unit:document.getElementById('i-unit').value||'دانە',
+    cat,w:0,pcsPerCarton:1
+  };
+  await fbSet('pos/products/'+newId,item);
+  window.products.push({...item,fbKey:String(newId)});
+  // ── ئۆتۆماتیک زیادکردن بۆ ئیکسپایری ──
+  if(expDate){
+    const expEntry={name:n,cat,qty,exp:expDate,added:new Date().toISOString()};
+    await fbPush('pos/expItems',expEntry);
+    window.expItems.push({...expEntry,fbKey:'tmp_'+newId});
+    updateExpBadges();
+    showToast('✓ کاڵا زیادکرا + ئیکسپایری تۆمارکرا ⏳');
+  }else{
+    showToast('✓ کاڵا زیادکرا');
+  }
+  closeModal();renderQuick();
+};
+window.saveInstallment=async function(){
+  const c=document.getElementById('ins-cust').value.trim();const t=parseFloat(document.getElementById('ins-total').value)||0;
+  if(!c||!t){showToast('زانیاری تەواو بنووسە!','error');return;}
+  await fbPush('pos/installments',{customer:c,total:t,paid:parseFloat(document.getElementById('ins-paid').value)||0,date:todayStr});
+  showToast('✓ قسط تۆمارکرا');closeModal();
+};
+window.saveEmployee=async function(){
+  const n=document.getElementById('em-name').value.trim();if(!n){showToast('ناوی فەرمانبەر داواکراوە!','error');return;}
+  await fbPush('pos/employees',{name:n,role:document.getElementById('em-role').value,salary:parseFloat(document.getElementById('em-sal').value)||0});
+  showToast('✓ فەرمانبەر تۆمارکرا');closeModal();
+};
+window.updatePrice=async function(fbKey){
+  const item=window.products.find(x=>x.fbKey===String(fbKey)||+x.id===+fbKey);if(!item)return;
+  const id=item.fbKey||item.id;
+  item.buy=parseFloat(document.getElementById('b-'+item.id).value)||item.buy;
+  item.price=parseFloat(document.getElementById('s-'+item.id).value)||item.price;
+  await fbSet('pos/products/'+id+'/buy',item.buy);await fbSet('pos/products/'+id+'/price',item.price);
+  showToast('✓ نرخ نوێکرایەوە — Firebase ✓');
+};
+
+// ══════════════════════════════════════
+// ── ITEMS TAB — ماددەکان ──
+// ══════════════════════════════════════
+window._editingItemId=null;
+
+function populateItemsCompanySelect(){
+  const sel=document.getElementById('ia-company');
+  if(!sel)return;
+  sel.innerHTML='<option value="">کومپانیا</option>'+window.companies.map(c=>`<option value="${c.name}">${c.name}</option>`).join('');
+}
+
+window.renderItemsTab=function(){
+  populateItemsCompanySelect();
+  const exRate=getExRate();
+  const q=(document.getElementById('items-search')?.value||'').toLowerCase();
+  let data=window.products.filter(p=>
+    !q||p.name.toLowerCase().includes(q)||(p.bc||'').includes(q)||(p.cat||'').includes(q)
+  );
+  // Stats
+  const ec=expCounts();
+  const compSet=new Set(window.companies.map(c=>c.name));
+  document.getElementById('isb-total').textContent=data.length;
+  document.getElementById('isb-qfl').textContent=data.filter(p=>p.qfl>0).length;
+  document.getElementById('isb-comp').textContent=window.companies.length;
+  document.getElementById('isb-exp').textContent=ec.expired+ec.soon;
+  document.getElementById('isb-sellsum').textContent=data.reduce((s,p)=>s+((p.sell||p.price)||0),0).toLocaleString();
+  document.getElementById('isb-buydollar').textContent=(data.reduce((s,p)=>s+(p.buy||0),0)/exRate).toFixed(2);
+  // Update items exp badge
+  const expAlert=ec.expired+ec.soon;
+  const iecnt=document.getElementById('items-exp-count');
+  if(iecnt){iecnt.textContent=expAlert;iecnt.style.display=expAlert>0?'inline':'none';}
+  // Footer totals
+  document.getElementById('if-count').textContent=data.length;
+  document.getElementById('if-buy-iqd').textContent=data.reduce((s,p)=>s+(p.buy||0),0).toLocaleString()+' IQD';
+  document.getElementById('if-sell-jum').textContent=data.reduce((s,p)=>s+((p.sell||p.price)||0),0).toLocaleString()+' IQD';
+  document.getElementById('if-sell-muf').textContent=data.reduce((s,p)=>s+(p.muf||p.price||0),0).toLocaleString()+' IQD';
+  document.getElementById('if-buy-dollar').textContent='$ '+(data.reduce((s,p)=>s+(p.buy||0),0)/exRate).toFixed(2);
+  document.getElementById('if-companies').textContent=window.companies.length;
+  const body=document.getElementById('items-body');
+  if(!body)return;
+  if(!data.length){
+    body.innerHTML='<div class="empty-inv"><div class="icon">📦</div><div>هیچ ماددەیەک نییە</div></div>';
+    return;
+  }
+  body.innerHTML=data.map(p=>{
+    const expItem=window.expItems.find(e=>e.name===p.name||(p.bc&&e.name&&e.name.includes(p.name.slice(0,4))));
+    const expStatus_=expItem?expStatus(expItem.exp):'';
+    const expCls=expStatus_==='expired'?'exp-bad':expStatus_==='soon'?'exp-warn':'';
+    const expTxt=expItem?expBadge(expItem.exp):'<span style="color:#94a3b8;font-size:9px;">—</span>';
+    const profitPct=p.buy>0?(((p.sell||p.price||0)-p.buy)/p.buy*100).toFixed(1):0;
+    const isEditing=window._editingItemId===String(p.id||p.fbKey);
+    const sellP=p.sell||p.price||0;
+    const mufP=p.muf||p.price||0;
+    const qflP=p.qfl||0;
+    const buyDollar=(p.buy/exRate).toFixed(3);
+    if(isEditing){
+      return`<div class="items-row ${expCls}" id="irow-${p.id}">
+        <div class="ir-act-btns">
+          <button class="ir-btn edit" onclick="saveItemEdit('${p.fbKey||p.id}','${p.id}')" title="تۆمار">✓</button>
+          <button class="ir-btn del" onclick="window._editingItemId=null;renderItemsTab()" title="بەتاڵکردن">✕</button>
+        </div>
+        <div><input class="ir-edit-input" id="ie-bc-${p.id}" value="${p.bc||''}" style="direction:ltr;"></div>
+        <div><input class="ir-edit-input" id="ie-name-${p.id}" value="${p.name||''}" style="text-align:right;"></div>
+        <div>—</div>
+        <div>${expTxt}</div>
+        <div style="color:#16a34a;font-size:11px;">${profitPct}%</div>
+        <div><input class="ir-edit-input" id="ie-buy-${p.id}" type="number" value="${p.buy||0}"></div>
+        <div><input class="ir-edit-input" id="ie-sell-${p.id}" type="number" value="${sellP}"></div>
+        <div><input class="ir-edit-input" id="ie-muf-${p.id}"  type="number" value="${mufP}"></div>
+        <div><input class="ir-edit-input" id="ie-qfl-${p.id}"  type="number" value="${qflP}"></div>
+        <div class="ir-dollar">${buyDollar} $</div>
+        <div><input class="ir-edit-input" id="ie-bar-${p.id}" type="number" value="${p.barMtast||0}" style="width:45px;">%</div>
+        <div>${p.unit||'دانە'}</div>
+      </div>`;
+    }
+    return`<div class="items-row ${expCls}" id="irow-${p.id}">
+      <div class="ir-act-btns">
+        <button class="ir-btn del" onclick="deleteProduct('${p.fbKey||p.id}')" title="سڕینەوە">✕</button>
+        <button class="ir-btn img" onclick="window.open('https://barcodeapi.org/api/128/${p.bc||''}','_blank')" title="باڕکۆد">▦</button>
+        <button class="ir-btn edit" onclick="window._editingItemId='${p.id}';renderItemsTab()" title="گۆڕین">✏</button>
+      </div>
+      <div class="ir-bc">${p.bc||'—'}</div>
+      <div class="ir-name">${p.name||''}</div>
+      <div style="font-size:10px;color:var(--muted);">—</div>
+      <div>${expTxt}</div>
+      <div style="color:#16a34a;font-size:11px;font-weight:700;">${profitPct}%</div>
+      <div class="ir-buy">${(p.buy||0).toLocaleString()}</div>
+      <div class="ir-price-jum">${sellP.toLocaleString()}</div>
+      <div class="ir-price-muf">${mufP.toLocaleString()}</div>
+      <div class="ir-price-qfl">${qflP>0?qflP.toLocaleString():'—'}</div>
+      <div class="ir-dollar">${buyDollar} $</div>
+      <div style="color:var(--muted);font-size:10px;">${p.barMtast||0}%</div>
+      <div style="font-size:10px;color:var(--muted);">${p.unit||'دانە'}</div>
+    </div>`;
+  }).join('');
+};
+
+window.saveItemEdit=async function(fbKey,localId){
+  const p=window.products.find(x=>x.fbKey===String(fbKey)||String(x.id)===String(localId));
+  if(!p)return;
+  const id=p.fbKey||p.id;
+  const lid=p.id;
+  p.bc=document.getElementById('ie-bc-'+lid)?.value||p.bc;
+  p.name=document.getElementById('ie-name-'+lid)?.value||p.name;
+  p.buy=parseFloat(document.getElementById('ie-buy-'+lid)?.value)||p.buy;
+  p.sell=parseFloat(document.getElementById('ie-sell-'+lid)?.value)||p.sell||p.price;
+  p.price=p.sell;
+  p.muf=parseFloat(document.getElementById('ie-muf-'+lid)?.value)||p.muf||p.price;
+  p.qfl=parseFloat(document.getElementById('ie-qfl-'+lid)?.value)||0;
+  p.barMtast=parseFloat(document.getElementById('ie-bar-'+lid)?.value)||0;
+  await fbSet('pos/products/'+id,{...p});
+  window._editingItemId=null;
+  showToast('✓ ماددە نوێکرایەوە');
+  renderItemsTab();renderQuick();
+};
+
+window.deleteProduct=async function(fbKey){
+  if(!confirm('دڵنیایت؟'))return;
+  await fbRemove('pos/products/'+fbKey);
+  window.products=window.products.filter(x=>x.fbKey!==fbKey&&String(x.id)!==String(fbKey));
+  renderItemsTab();renderQuick();
+  showToast('✓ ماددە سڕایەوە','warn');
+};
+
+window.showAddItemInline=function(){
+  populateItemsCompanySelect();
+  document.getElementById('items-add-row').style.display='flex';
+  document.getElementById('ia-bc')?.focus();
+};
+
+window.saveItemInline=async function(){
+  const n=(document.getElementById('ia-name')?.value||'').trim();
+  const bc=(document.getElementById('ia-bc')?.value||'').trim();
+  if(!n||!bc){showToast('ناو و باڕکۆد داواکراوە!','error');return;}
+  if(window.products.find(p=>p.bc===bc)){showToast('ئەم باڕکۆدە پێشتر هەیە!','error');return;}
+  const newId=Date.now();
+  const buy=parseFloat(document.getElementById('ia-buy')?.value)||0;
+  const sell=parseFloat(document.getElementById('ia-sell')?.value)||0;
+  const muf=parseFloat(document.getElementById('ia-muf')?.value)||sell;
+  const qfl=parseFloat(document.getElementById('ia-qfl')?.value)||0;
+  const expDate=document.getElementById('ia-exp')?.value||'';
+  const company=document.getElementById('ia-company')?.value||'';
+  const cat=document.getElementById('ia-cat')?.value||'تر';
+  const unit=document.getElementById('ia-unit')?.value||'دانە';
+  const item={id:newId,name:n,bc,buy,price:sell,sell,muf,qfl,unit,cat,company,w:0,pcsPerCarton:1,barMtast:0};
+  await fbSet('pos/products/'+newId,item);
+  window.products.push({...item,fbKey:String(newId)});
+  if(expDate){
+    const expEntry={name:n,cat,qty:1,exp:expDate,added:new Date().toISOString()};
+    await fbPush('pos/expItems',expEntry);
+    window.expItems.push({...expEntry,fbKey:'tmp_i'+newId});
+    updateExpBadges();
+  }
+  document.getElementById('items-add-row').style.display='none';
+  showToast('✓ ماددە زیادکرا'+(expDate?' + ئیکسپایری':''));
+  renderItemsTab();renderQuick();
+};
+
+window.exportItemsCSV=function(){
+  const exRate=getExRate();
+  const rows=[['باڕکۆد','ناو','کاتیگۆری','کڕین IQD','فرۆش جملە','فرۆش مفرد','قفل','کڕین $','یەکە']];
+  window.products.forEach(p=>rows.push([
+    p.bc||'',p.name||'',p.cat||'',p.buy||0,
+    p.sell||p.price||0,p.muf||p.price||0,p.qfl||0,
+    ((p.buy||0)/exRate).toFixed(3),p.unit||'دانە'
+  ]));
+  const csv=rows.map(r=>r.join(',')).join('\n');
+  const a=document.createElement('a');
+  a.href='data:text/csv;charset=utf-8,\uFEFF'+encodeURIComponent(csv);
+  a.download='items_'+todayStr+'.csv';a.click();
+};
+
+// ══════════════════════════════════════
+// ── LIVE CLOCK ──
+// ══════════════════════════════════════
+function updateClock(){
+  const now=new Date();
+  // Time HH:MM:SS
+  const hh=String(now.getHours()).padStart(2,'0');
+  const mm=String(now.getMinutes()).padStart(2,'0');
+  const ss=String(now.getSeconds()).padStart(2,'0');
+  const timeStr=`${hh}:${mm}:${ss}`;
+  // Date in Kurdish/Arabic numerals friendly format
+  const dateStr=now.toLocaleDateString('ku',{year:'numeric',month:'long',day:'numeric'});
+  const clockEl=document.getElementById('r-live-clock');
+  const dateEl=document.getElementById('r-live-date');
+  if(clockEl)clockEl.textContent=timeStr;
+  if(dateEl)dateEl.textContent=dateStr;
+}
+// Start immediately
+updateClock();
+setInterval(updateClock,1000);
+
+// ── START ──
+// ══════════════════════════════════════
+// ── CUSTOMER NAME BAR (F8) ──
+// ══════════════════════════════════════
+window.focusCustName=function(){
+  const inp=document.getElementById('cust-name-input');
+  if(inp){inp.focus();inp.select();showToast('F8 — ناوی کریار','warn');}
+};
+window.clearCustName=function(){
+  document.getElementById('cust-name-input').value='';
+  hideCustSuggest();
+  const tab=window.customers_tabs.find(t=>t.id===window.activeCustId);
+  if(tab){tab.name='کریار '+tab.id;}
+  document.getElementById('active-cust-chip').textContent='👤 کریار '+window.activeCustId;
+  renderCustTabs();
+};
+window.saveCustNameToTab=function(){
+  const val=document.getElementById('cust-name-input').value.trim();
+  if(!val){showToast('ناو بنووسە!','error');return;}
+  const tab=window.customers_tabs.find(t=>t.id===window.activeCustId);
+  if(tab){
+    tab.name=val;
+    document.getElementById('active-cust-chip').textContent='👤 '+val;
+    renderCustTabs();
+    showToast('✓ ناوی کریار: '+val);
+    hideCustSuggest();
+  }
+};
+window.filterCustSuggest=function(q){
+  const dd=document.getElementById('cust-suggest-dropdown');
+  const matches=window.customers.filter(c=>c.name.toLowerCase().includes(q.toLowerCase()));
+  const showNew=q.trim().length>0&&!matches.find(c=>c.name===q.trim());
+  let html='';
+  if(matches.length){
+    html+=matches.map((c,i)=>`
+      <div class="cust-suggest-item" data-idx="${i}" onclick="selectCustSuggest('${c.name.replace(/'/g,"\\'")}')">
+        <span>${c.name}</span>
+        ${(c.debt||0)>0?`<span class="cst-debt">قەرز: ${c.debt.toLocaleString()}</span>`:''}
+      </div>`).join('');
+  }
+  if(showNew){
+    html+=`<div class="cust-suggest-item" onclick="selectCustSuggest('${q.trim().replace(/'/g,"\\'")}')">
+      <span>${q.trim()}</span><span class="cst-new">+ نوێ</span>
+    </div>`;
+  }
+  if(!html){dd.classList.remove('open');return;}
+  dd.innerHTML=html;dd.classList.add('open');
+};
+window.selectCustSuggest=function(name){
+  document.getElementById('cust-name-input').value=name;
+  hideCustSuggest();
+  saveCustNameToTab();
+};
+window.hideCustSuggest=function(){
+  const dd=document.getElementById('cust-suggest-dropdown');
+  if(dd)dd.classList.remove('open');
+};
+window.custNameKeydown=function(e){
+  if(e.key==='Enter'){saveCustNameToTab();}
+  if(e.key==='Escape'){hideCustSuggest();e.target.blur();}
+  if(e.key==='Tab'){hideCustSuggest();}
+};
+// Sync name input with active tab
+function syncCustNameInput(){
+  const tab=window.customers_tabs.find(t=>t.id===window.activeCustId);
+  const inp=document.getElementById('cust-name-input');
+  if(inp&&tab){
+    const defaultName='کریار '+tab.id;
+    inp.value=tab.name===defaultName?'':tab.name;
+  }
+}
+
+// ══════════════════════════════════════
+// ── SEARCH DROPDOWN (وەک وێنە) ──
+// ══════════════════════════════════════
+window._searchFocusIdx=-1;
+window.liveSearch=function(q){
+  const dd=document.getElementById('search-dropdown');
+  q=q.trim();
+  if(!q){renderQuick();dd.classList.remove('open');window._searchFocusIdx=-1;return;}
+  const found=window.products.filter(p=>
+    p.name.toLowerCase().includes(q.toLowerCase())||p.bc.includes(q)
+  );
+  renderQuick();// also update the grid below
+  if(!found.length){
+    dd.innerHTML=`<div class="sd-empty">🔍 نەدۆزرایەوە: "${q}"</div>`;
+    dd.classList.add('open');window._searchFocusIdx=-1;return;
+  }
+  dd.innerHTML=`
+    <div class="sd-header">
+      <div>باڕکۆد</div><div style="text-align:right;">ناوی کاڵا</div><div>کاتیگۆری</div><div>نرخ IQD</div><div>زیادکردن</div>
+    </div>
+    ${found.slice(0,12).map((p,i)=>`
+      <div class="sd-row" id="sd-row-${i}" onclick="addItemByIdFromSearch(${p.id})">
+        <div class="sd-bc">${p.bc}</div>
+        <div class="sd-name">${p.name}</div>
+        <div><span class="sd-cat">${p.cat}</span></div>
+        <div class="sd-price">${p.price.toLocaleString()}</div>
+        <div><button class="sd-add" onclick="event.stopPropagation();addItemByIdFromSearch(${p.id})">+ زیاد</button></div>
+      </div>`).join('')}
+  `;
+  dd.classList.add('open');
+  window._searchFocusIdx=-1;
+};
+window.addItemByIdFromSearch=function(id){
+  addItemById(id);
+  // keep dropdown open for quick multi-add, just update
+  const q=document.getElementById('name-in').value;
+  liveSearch(q);
+};
+window.hideSearchDropdown=function(){
+  const dd=document.getElementById('search-dropdown');
+  if(dd)dd.classList.remove('open');
+  window._searchFocusIdx=-1;
+};
+window.searchKeydown=function(e){
+  const dd=document.getElementById('search-dropdown');
+  const rows=dd?dd.querySelectorAll('.sd-row'):[];
+  if(e.key==='ArrowDown'){
+    e.preventDefault();
+    window._searchFocusIdx=Math.min(window._searchFocusIdx+1,rows.length-1);
+    rows.forEach((r,i)=>r.classList.toggle('focused',i===window._searchFocusIdx));
+    if(rows[window._searchFocusIdx])rows[window._searchFocusIdx].scrollIntoView({block:'nearest'});
+  }else if(e.key==='ArrowUp'){
+    e.preventDefault();
+    window._searchFocusIdx=Math.max(window._searchFocusIdx-1,0);
+    rows.forEach((r,i)=>r.classList.toggle('focused',i===window._searchFocusIdx));
+  }else if(e.key==='Enter'){
+    e.preventDefault();
+    if(window._searchFocusIdx>=0&&rows[window._searchFocusIdx]){
+      rows[window._searchFocusIdx].click();
+    }else{
+      addFirstSearch();
+      hideSearchDropdown();
+      document.getElementById('name-in').value='';
+    }
+  }else if(e.key==='Escape'){
+    hideSearchDropdown();
+    document.getElementById('name-in').blur();
+  }
+};
+window.addFirstSearch=function(){
+  const q=document.getElementById('name-in').value.trim();
+  const found=window.products.filter(p=>p.name.toLowerCase().includes(q.toLowerCase())||p.bc.includes(q));
+  if(found.length>0){addItemById(found[0].id);document.getElementById('name-in').value='';renderQuick();hideSearchDropdown();}
+  else showToast('کاڵا نەدۆزرایەوە','error');
+};
+
+loadAll();
+</script>
+</body>
+</html>

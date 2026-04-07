@@ -1,0 +1,22 @@
+{
+  "name": "سید ئایوب بازار — POS",
+  "short_name": "S.Ayub POS",
+  "description": "سیستەمێ کاشیری یێ سید ئایوب بازار",
+  "start_url": "new%20project.html",
+  "display": "standalone",
+  "background_color": "#1e293b",
+  "theme_color": "#0f2d5e",
+  "orientation": "landscape",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
